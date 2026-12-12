@@ -239,6 +239,24 @@ p code {
   flex-wrap: wrap;
 }
 
+/* Labels differ in length between languages and sign-in states. Each button is
+   as wide as its longest label, so nothing in the header moves when they change. */
+#langBtn {
+  min-width: 76px;
+}
+
+#cliBtn {
+  min-width: 94px;
+}
+
+#accountBtn {
+  min-width: 90px;
+}
+
+#publishBtn {
+  min-width: 146px;
+}
+
 /* ---- Buttons ------------------------------------------------------------- */
 
 .btn {
