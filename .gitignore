@@ -1,0 +1,7 @@
+node_modules/
+.wrangler/
+.dev.vars
+.backup/
+wrangler.prod.jsonc
+.DS_Store
+*.log

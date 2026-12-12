@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pagedrop",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  // No IDs here on purpose: Wrangler and the Deploy to Cloudflare button create
+  // the KV namespace and D1 database on first deploy. Tables are created by the
+  // Worker itself (src/lib/db.ts), so there is no migration step.
+  "kv_namespaces": [{ "binding": "PAGES_KV" }],
+  "d1_databases": [{ "binding": "PAGES_DB", "database_name": "pagedrop" }],
+  "vars": {
+    // "true" serves uploaded pages in a sandboxed origin. See README → 安全模型.
+    "SANDBOX_PAGES": "false"
+  },
+  "observability": { "enabled": true }
+}

@@ -1,0 +1,38 @@
+{
+  "name": "pagedrop",
+  "version": "1.0.0",
+  "description": "Self-hosted home for single-file HTML pages on Cloudflare Workers + D1 + KV. Passkey sign-in, web UI and CLI.",
+  "type": "module",
+  "bin": {
+    "pagedrop": "./bin/pages.mjs",
+    "pages": "./bin/pages.mjs"
+  },
+  "scripts": {
+    "dev": "wrangler dev --port 8788",
+    "deploy": "wrangler deploy",
+    "deploy:prod": "wrangler deploy -c wrangler.prod.jsonc",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250401.0",
+    "typescript": "^5.8.2",
+    "wrangler": "^4.14.0"
+  },
+  "dependencies": {
+    "@simplewebauthn/server": "^14.2.0"
+  },
+  "license": "MIT",
+  "cloudflare": {
+    "bindings": {
+      "ADMIN_TOKEN": {
+        "description": "First-time sign-in and recovery secret. Use a long random string (e.g. `openssl rand -hex 32`). After adding a passkey you won't need to type it again."
+      },
+      "PAGES_KV": {
+        "description": "Stores the HTML of every uploaded page."
+      },
+      "PAGES_DB": {
+        "description": "Stores page metadata, passkeys, sessions and CLI tokens."
+      }
+    }
+  }
+}

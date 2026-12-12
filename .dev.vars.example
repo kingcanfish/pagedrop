@@ -1,0 +1,2 @@
+# First-time sign-in and recovery secret. Use a long random string, e.g. `openssl rand -hex 32`.
+ADMIN_TOKEN=change-me-to-a-long-random-string
