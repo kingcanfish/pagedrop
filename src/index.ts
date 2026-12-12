@@ -62,7 +62,7 @@ async function handleApi(c: Ctx, path: string[]): Promise<Response> {
     return auth.handleDeleteToken(c, decodeSegment(path[1]));
   }
 
-  return errorJson('接口不存在', 404, 'NOT_FOUND');
+  return errorJson('No such API endpoint', 404, 'NOT_FOUND');
 }
 
 // Static assets (the admin UI) are matched before this Worker runs, so only
@@ -76,7 +76,7 @@ export default {
         return await handleApi({ request, env, ctx }, segments.slice(1));
       } catch (err) {
         console.error(err);
-        return errorJson('服务器内部错误，请稍后重试', 500, 'INTERNAL_ERROR');
+        return errorJson('Internal server error. Try again later.', 500, 'INTERNAL_ERROR');
       }
     }
 

@@ -39,11 +39,11 @@ function escapeHtml(str: string): string {
 export function notFoundHtml(id: string): Response {
   const safeId = escapeHtml(id);
   const html = `<!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>404 - 页面不存在</title>
+  <title>404 - Page not found</title>
   <style>
     :root { color-scheme: light dark; }
     * { box-sizing: border-box; }
@@ -100,9 +100,9 @@ export function notFoundHtml(id: string): Response {
 <body>
   <main class="card">
     <h1>404</h1>
-    <p>找不到页面 <code>/${safeId}</code></p>
-    <p class="muted">该页面可能尚未上传，或已被删除。</p>
-    <a href="/">返回全部页面</a>
+    <p>No page at <code>/${safeId}</code></p>
+    <p class="muted">It may not have been published yet, or it was deleted.</p>
+    <a href="/">Back to all pages</a>
   </main>
 </body>
 </html>`;

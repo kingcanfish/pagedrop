@@ -32,7 +32,7 @@ async function api(path, { method = 'GET', body } = {}) {
     /* non-JSON error body */
   }
   if (!res.ok) {
-    const err = new Error(data.error || `请求失败（${res.status}）`);
+    const err = new Error(data.error || `Request failed (${res.status})`);
     err.status = res.status;
     err.code = data.code;
     throw err;
@@ -60,7 +60,7 @@ function toast(message, kind = 'info') {
   setTimeout(() => node.remove(), kind === 'error' ? 5000 : 3000);
 }
 
-async function copyText(text, message = '已复制') {
+async function copyText(text, message = 'Copied') {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -84,20 +84,26 @@ function formatBytes(bytes) {
   return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
 }
 
+const relativeTime = new Intl.RelativeTimeFormat('en', { numeric: 'always' });
+
+function countLabel(count) {
+  return count === 1 ? '1 page' : `${count} pages`;
+}
+
 function formatRelative(iso) {
   const ts = Date.parse(iso);
   if (!Number.isFinite(ts)) return '';
   const seconds = Math.round((Date.now() - ts) / 1000);
-  if (seconds < 60) return '刚刚';
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} 分钟前`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)} 小时前`;
-  if (seconds < 2592000) return `${Math.floor(seconds / 86400)} 天前`;
-  return new Date(ts).toLocaleDateString('zh-CN');
+  if (seconds < 60) return 'just now';
+  if (seconds < 3600) return relativeTime.format(-Math.floor(seconds / 60), 'minute');
+  if (seconds < 86400) return relativeTime.format(-Math.floor(seconds / 3600), 'hour');
+  if (seconds < 2592000) return relativeTime.format(-Math.floor(seconds / 86400), 'day');
+  return new Date(ts).toLocaleDateString();
 }
 
 function formatExact(iso) {
   const ts = Date.parse(iso);
-  return Number.isFinite(ts) ? new Date(ts).toLocaleString('zh-CN') : '';
+  return Number.isFinite(ts) ? new Date(ts).toLocaleString() : '';
 }
 
 function showError(node, message) {
@@ -130,7 +136,7 @@ function visiblePages() {
   const by = {
     updated_desc: (a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at),
     created_desc: (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at),
-    title_asc: (a, b) => a.title.localeCompare(b.title, 'zh-CN'),
+    title_asc: (a, b) => a.title.localeCompare(b.title),
     size_desc: (a, b) => (b.size || 0) - (a.size || 0),
   };
   return list.sort(by[state.sort]);
@@ -142,15 +148,15 @@ function pageActions(page) {
     el('button', {
       type: 'button',
       class: 'btn btn-quiet btn-small',
-      text: '复制链接',
-      onclick: () => copyText(url, '链接已复制'),
+      text: 'Copy link',
+      onclick: () => copyText(url, 'Link copied'),
     }),
     el('a', {
       class: 'btn btn-quiet btn-small',
       href: url,
       target: '_blank',
       rel: 'noopener',
-      text: '打开',
+      text: 'Open',
     }),
   ];
   if (state.auth.authenticated) {
@@ -158,10 +164,10 @@ function pageActions(page) {
       el('button', {
         type: 'button',
         class: 'btn btn-quiet btn-small',
-        text: '编辑',
+        text: 'Edit',
         onclick: () => openEditor(page),
       }),
-      confirmButton('删除', '确认删除', () => deletePage(page))
+      confirmButton('Delete', 'Confirm delete', () => deletePage(page))
     );
   }
   return actions;
@@ -199,20 +205,20 @@ function renderIndex() {
   $('siteCount').textContent = !state.loaded
     ? ''
     : searching
-      ? `${state.pages.length} 个页面中找到 ${items.length} 个`
-      : `${state.pages.length} 个页面`;
+      ? `${items.length} of ${countLabel(state.pages.length)}`
+      : countLabel(state.pages.length);
 
   $('workspace').toggleAttribute('data-empty', state.loaded && items.length === 0);
   $('notice').classList.toggle('hidden', !state.loaded || items.length > 0);
 
   if (state.loaded && items.length === 0) {
     if (searching) {
-      $('noticeTitle').textContent = '没有找到匹配的页面';
-      $('noticeText').textContent = `标题、路径和备注里都没有“${state.search.trim()}”。换个关键词试试。`;
+      $('noticeTitle').textContent = 'No matching pages';
+      $('noticeText').textContent = `No title, path or note contains “${state.search.trim()}”. Try another search.`;
       $('noticeActions').classList.add('hidden');
     } else {
-      $('noticeTitle').textContent = '这里还没有页面';
-      $('noticeText').textContent = '发布一个 HTML 文件，它会立刻得到一个可以分享的链接。';
+      $('noticeTitle').textContent = 'No pages yet';
+      $('noticeText').textContent = 'Publish an HTML file and it gets a link you can share right away.';
       $('noticeActions').classList.remove('hidden');
     }
     renderPreview(null);
@@ -245,7 +251,7 @@ function renderIndex() {
         el('time', {
           class: 'row-time',
           datetime: page.updated_at,
-          title: `更新于 ${formatExact(page.updated_at)}`,
+          title: `Updated ${formatExact(page.updated_at)}`,
           text: formatRelative(page.updated_at),
         }),
         page.description ? el('p', { class: 'row-desc', text: page.description }) : null,
@@ -307,10 +313,10 @@ function renderPreview(page) {
   $('previewActions').replaceChildren(...pageActions(page));
 
   const meta = [
-    page.description ? ['备注', page.description, true] : null,
-    ['大小', formatBytes(page.size)],
-    ['更新于', formatExact(page.updated_at)],
-    ['创建于', formatExact(page.created_at)],
+    page.description ? ['Note', page.description, true] : null,
+    ['Size', formatBytes(page.size)],
+    ['Updated', formatExact(page.updated_at)],
+    ['Created', formatExact(page.created_at)],
   ].filter(Boolean);
   $('previewMeta').replaceChildren(
     ...meta.map(([term, value, wide]) =>
@@ -351,18 +357,18 @@ async function loadPages({ quiet = false } = {}) {
   } catch (err) {
     $('pageIndex').replaceChildren();
     $('workspace').setAttribute('data-pending', '');
-    toast(`页面列表加载失败：${err.message}`, 'error');
+    toast(`Couldn't load pages: ${err.message}`, 'error');
   }
 }
 
 async function deletePage(page) {
   try {
     await api(`/api/pages/${encodeURIComponent(page.id)}`, { method: 'DELETE' });
-    toast(`已删除 /${page.id}`);
+    toast(`Deleted /${page.id}`);
     await loadPages({ quiet: true });
   } catch (err) {
     if (err.status === 401) return sessionExpired(() => deletePage(page));
-    toast(`删除失败：${err.message}`, 'error');
+    toast(`Couldn't delete: ${err.message}`, 'error');
   }
 }
 
@@ -378,7 +384,7 @@ async function refreshAuth() {
   } catch {
     /* keep the previous state; the next action will surface the error */
   }
-  $('accountBtn').textContent = state.auth.authenticated ? '账户' : '登录';
+  $('accountBtn').textContent = state.auth.authenticated ? 'Account' : 'Sign in';
   if (state.loaded) renderIndex();
 }
 
@@ -390,9 +396,9 @@ function requireLogin(then) {
 
 function sessionExpired(retry) {
   state.auth.authenticated = false;
-  $('accountBtn').textContent = '登录';
+  $('accountBtn').textContent = 'Sign in';
   renderIndex();
-  toast('登录已过期，请重新登录', 'error');
+  toast('Your session expired. Sign in again.', 'error');
   state.afterLogin = retry || null;
   startLogin();
 }
@@ -429,12 +435,12 @@ async function finishLogin(method) {
 
   const shouldInvite = method === 'token' && passkeysSupported && state.auth.passkeys === 0;
   if (pending) {
-    toast(shouldInvite ? '已登录。在“账户”里添加通行密钥，下次不用再输密钥' : '已登录');
+    toast(shouldInvite ? 'Signed in. Add a passkey under Account to skip the token next time.' : 'Signed in');
     pending();
   } else if (shouldInvite) {
     openAccount();
   } else {
-    toast('已登录');
+    toast('Signed in');
   }
 }
 
@@ -470,9 +476,9 @@ function toBase64Url(buffer) {
 
 function passkeyErrorMessage(err) {
   if (err?.name === 'NotAllowedError') return '';
-  if (err?.name === 'InvalidStateError') return '这台设备已经添加过通行密钥了';
-  if (err?.name === 'SecurityError') return '当前域名不能使用通行密钥，请通过 HTTPS 或 localhost 访问';
-  return err?.message || '通行密钥验证失败';
+  if (err?.name === 'InvalidStateError') return 'This device already has a passkey for this site';
+  if (err?.name === 'SecurityError') return 'Passkeys need HTTPS or localhost';
+  return err?.message || 'Passkey verification failed';
 }
 
 async function passkeyLogin({ silent = false } = {}) {
@@ -534,7 +540,7 @@ function deviceName() {
             ? 'Windows'
             : /Linux/.test(ua)
               ? 'Linux'
-              : '设备';
+              : 'Device';
   const browser = /Edg\//.test(ua)
     ? 'Edge'
     : /Firefox\//.test(ua)
@@ -544,7 +550,7 @@ function deviceName() {
         : /Safari\//.test(ua)
           ? 'Safari'
           : '';
-  return browser ? `${device} 上的 ${browser}` : device;
+  return browser ? `${browser} on ${device}` : device;
 }
 
 async function addPasskey() {
@@ -577,7 +583,7 @@ async function addPasskey() {
         },
       },
     });
-    toast('已添加通行密钥');
+    toast('Passkey added');
     await refreshAuth();
     await loadAccount();
   } catch (err) {
@@ -594,13 +600,13 @@ async function addPasskey() {
 function credentialItem(name, detail, removeLabel, onRemove) {
   return el('li', {}, [
     el('span', { class: 'credential-name' }, [name, el('span', { class: 'credential-detail', text: detail })]),
-    confirmButton(removeLabel, `确认${removeLabel}`, onRemove),
+    confirmButton(removeLabel, `Confirm ${removeLabel.toLowerCase()}`, onRemove),
   ]);
 }
 
 function usageDetail(item) {
-  const used = item.last_used_at ? `上次使用 ${formatRelative(item.last_used_at)}` : '还没用过';
-  return `${formatRelative(item.created_at)}添加，${used}`;
+  const used = item.last_used_at ? `last used ${formatRelative(item.last_used_at)}` : 'never used';
+  return `Added ${formatRelative(item.created_at)}, ${used}`;
 }
 
 async function loadAccount() {
@@ -614,24 +620,24 @@ async function loadAccount() {
     $('passkeyInvite').classList.toggle('hidden', !passkeysSupported || passkeys.length > 0);
     $('passkeyList').replaceChildren(
       ...passkeys.map((p) =>
-        credentialItem(p.name, usageDetail(p), '移除', () => removeCredential('passkey', p.id))
+        credentialItem(p.name, usageDetail(p), 'Remove', () => removeCredential('passkey', p.id))
       )
     );
     $('tokenList').replaceChildren(
       ...(tokens.length
         ? tokens.map((t) =>
-            credentialItem(t.name, `${t.hint}，${usageDetail(t)}`, '撤销', () =>
+            credentialItem(t.name, `${t.hint} · ${usageDetail(t)}`, 'Revoke', () =>
               removeCredential('token', t.id)
             )
           )
-        : [el('li', { class: 'credential-empty', text: '还没有令牌。' })])
+        : [el('li', { class: 'credential-empty', text: 'No tokens yet.' })])
     );
   } catch (err) {
     if (err.status === 401) {
       $('accountDialog').close();
       return sessionExpired(openAccount);
     }
-    toast(`账户信息加载失败：${err.message}`, 'error');
+    toast(`Couldn't load account: ${err.message}`, 'error');
   }
 }
 
@@ -639,7 +645,7 @@ async function removeCredential(kind, id) {
   const path = kind === 'passkey' ? '/api/auth/passkeys/' : '/api/tokens/';
   try {
     await api(path + encodeURIComponent(id), { method: 'DELETE' });
-    toast(kind === 'passkey' ? '已移除通行密钥' : '已撤销令牌');
+    toast(kind === 'passkey' ? 'Passkey removed' : 'Token revoked');
     await refreshAuth();
     await loadAccount();
   } catch (err) {
@@ -659,7 +665,7 @@ async function createToken(event) {
     $('tokenReveal').classList.remove('hidden');
     await loadAccount();
   } catch (err) {
-    toast(`生成令牌失败：${err.message}`, 'error');
+    toast(`Couldn't create token: ${err.message}`, 'error');
   }
 }
 
@@ -678,7 +684,7 @@ async function logout() {
   }
   $('accountDialog').close();
   await refreshAuth();
-  toast('已退出登录');
+  toast('Signed out');
 }
 
 // ---- Editor (publish / edit) --------------------------------------------------
@@ -697,9 +703,9 @@ function resetDropzone(editing) {
   $('fileInput').value = '';
   $('dropzone').removeAttribute('data-filled');
   $('dropzoneTitle').textContent = editing
-    ? '拖入新的 .html 文件来替换内容，或点击选择'
-    : '把 .html 文件拖到这里，或点击选择';
-  $('dropzoneMeta').textContent = '单个 HTML 文件，最大 20 MiB';
+    ? 'Drop a new .html file to replace the content, or click to choose'
+    : 'Drop an .html file here, or click to choose';
+  $('dropzoneMeta').textContent = 'One HTML file, up to 20 MiB';
 }
 
 async function pickFile(file) {
@@ -708,7 +714,7 @@ async function pickFile(file) {
   state.editor.fileName = file.name;
   $('dropzone').setAttribute('data-filled', '');
   $('dropzoneTitle').textContent = file.name;
-  $('dropzoneMeta').textContent = `${formatBytes(file.size)}，点击可以换一个文件`;
+  $('dropzoneMeta').textContent = `${formatBytes(file.size)}. Click to choose a different file.`;
   showError($('editorError'), '');
 }
 
@@ -719,13 +725,13 @@ function openEditor(page = null) {
   state.editor.mode = editing ? 'edit' : 'create';
   state.editor.id = editing ? page.id : null;
 
-  $('editorTitle').textContent = editing ? '编辑页面' : '发布页面';
-  $('editorSubmit').textContent = editing ? '保存' : '发布';
+  $('editorTitle').textContent = editing ? 'Edit page' : 'Publish page';
+  $('editorSubmit').textContent = editing ? 'Save' : 'Publish';
   $('editorSubmit').disabled = false;
   $('titleInput').value = editing ? page.title || '' : '';
   $('idInput').value = editing ? page.id : '';
   $('idInput').disabled = editing;
-  $('idHint').textContent = editing ? '发布后路径不能修改' : '字母、数字、- 和 _';
+  $('idHint').textContent = editing ? "The path can't change after publishing" : 'Letters, numbers, - and _';
   $('descInput').value = editing ? page.description || '' : '';
   $('htmlInput').value = '';
   $('overwriteInput').checked = false;
@@ -740,13 +746,13 @@ function openEditor(page = null) {
 
 async function loadSource(id) {
   $('htmlInput').disabled = true;
-  $('htmlInput').placeholder = '正在加载源码…';
+  $('htmlInput').placeholder = 'Loading source…';
   $('editorSubmit').disabled = true;
   try {
     const data = await api(`/api/pages/${encodeURIComponent(id)}`);
     if (state.editor.id === id) $('htmlInput').value = data.html ?? '';
   } catch (err) {
-    showError($('editorError'), `源码加载失败：${err.message}`);
+    showError($('editorError'), `Couldn't load the source: ${err.message}`);
   } finally {
     $('htmlInput').disabled = false;
     $('htmlInput').placeholder = '<!doctype html>\n<html>\n  …\n</html>';
@@ -761,14 +767,14 @@ async function submitEditor(event) {
   const html = tab === 'file' ? fileHtml : $('htmlInput').value;
 
   if (!html.trim()) {
-    showError($('editorError'), tab === 'file' ? '先选择一个 HTML 文件。' : '先粘贴 HTML 代码。');
+    showError($('editorError'), tab === 'file' ? 'Choose an HTML file first.' : 'Paste some HTML first.');
     return;
   }
 
   const submit = $('editorSubmit');
   const label = submit.textContent;
   submit.disabled = true;
-  submit.textContent = editing ? '正在保存…' : '正在发布…';
+  submit.textContent = editing ? 'Saving…' : 'Publishing…';
   showError($('editorError'), '');
 
   try {
@@ -796,7 +802,7 @@ async function submitEditor(event) {
     state.selectedId = data.page.id;
     await loadPages({ quiet: true });
     $('pageIndex').querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
-    toast(editing ? `已保存 /${data.page.id}` : `已发布 /${data.page.id}`);
+    toast(editing ? `Saved /${data.page.id}` : `Published /${data.page.id}`);
   } catch (err) {
     if (err.status === 401) {
       $('editorDialog').close();
@@ -813,10 +819,10 @@ async function submitEditor(event) {
 
 function openCli() {
   const origin = location.origin;
-  $('cliConfigCode').textContent = `pages config --url ${origin} --token <命令行令牌>`;
+  $('cliConfigCode').textContent = `pages config --url ${origin} --token <cli-token>`;
   $('cliCurlCode').textContent = [
     `curl -X POST ${origin}/api/pages \\`,
-    '  -H "Authorization: Bearer <命令行令牌>" \\',
+    '  -H "Authorization: Bearer <cli-token>" \\',
     '  -F "file=@./index.html" \\',
     '  -F "id=my-demo"',
   ].join('\n');
@@ -881,8 +887,8 @@ function bindEvents() {
   });
 
   for (const snippet of document.querySelectorAll('.snippet')) {
-    snippet.title = '点击复制';
-    snippet.addEventListener('click', () => copyText(snippet.textContent, '已复制'));
+    snippet.title = 'Click to copy';
+    snippet.addEventListener('click', () => copyText(snippet.textContent, 'Copied'));
   }
 
   $('passkeyLoginBtn').addEventListener('click', () => passkeyLogin());
@@ -890,7 +896,7 @@ function bindEvents() {
   $('addPasskeyBtn').addEventListener('click', addPasskey);
   $('tokenCreateForm').addEventListener('submit', createToken);
   $('tokenRevealCopy').addEventListener('click', () =>
-    copyText($('tokenRevealCode').textContent, '命令已复制')
+    copyText($('tokenRevealCode').textContent, 'Command copied')
   );
   $('logoutBtn').addEventListener('click', logout);
 

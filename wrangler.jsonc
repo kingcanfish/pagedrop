@@ -13,7 +13,7 @@
   "kv_namespaces": [{ "binding": "PAGES_KV" }],
   "d1_databases": [{ "binding": "PAGES_DB", "database_name": "pagedrop" }],
   "vars": {
-    // "true" serves uploaded pages in a sandboxed origin. See README → 安全模型.
+    // "true" serves uploaded pages in a sandboxed origin. See README → Security model.
     "SANDBOX_PAGES": "false"
   },
   "observability": { "enabled": true }

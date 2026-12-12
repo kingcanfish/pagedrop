@@ -79,7 +79,7 @@ async function parseCreatePayload(
         },
       };
     } catch {
-      return { ok: false, response: errorJson('请求体 JSON 格式错误', 400, 'INVALID_JSON') };
+      return { ok: false, response: errorJson('The request body is not valid JSON', 400, 'INVALID_JSON') };
     }
   }
 
@@ -101,7 +101,7 @@ async function parseCreatePayload(
   return {
     ok: false,
     response: errorJson(
-      '不支持的 Content-Type，请使用 application/json、multipart/form-data 或 text/html',
+      'Unsupported Content-Type. Use application/json, multipart/form-data or text/html.',
       415,
       'UNSUPPORTED_MEDIA_TYPE'
     ),
@@ -155,13 +155,13 @@ export async function createPage({ request, env, ctx }: Ctx): Promise<Response> 
   const { data } = parsed;
   const html = data.html ?? '';
   if (!html.trim()) {
-    return errorJson('HTML 内容不能为空', 400, 'EMPTY_HTML');
+    return errorJson('The HTML cannot be empty', 400, 'EMPTY_HTML');
   }
 
   const size = utf8ByteLength(html);
   if (size > MAX_HTML_BYTES) {
     return errorJson(
-      `HTML 文件过大（${(size / 1024 / 1024).toFixed(2)} MiB），最大支持 20 MiB`,
+      `The HTML is too large (${(size / 1024 / 1024).toFixed(2)} MiB). The limit is 20 MiB.`,
       413,
       'PAYLOAD_TOO_LARGE'
     );
@@ -186,7 +186,7 @@ export async function createPage({ request, env, ctx }: Ctx): Promise<Response> 
 
   if (existing && !data.overwrite) {
     return errorJson(
-      `路径 /${id} 已被占用。要替换原来的页面，请勾选替换选项（命令行加 -f）。`,
+      `The path /${id} is already taken. To replace that page, tick the replace option (or pass -f on the command line).`,
       409,
       'ID_EXISTS'
     );
@@ -246,7 +246,7 @@ export async function getPage({ request, env }: Ctx, id: string): Promise<Respon
     .first<PageRecord>();
 
   if (!record) {
-    return errorJson(`找不到页面 "${check.id}"`, 404, 'NOT_FOUND');
+    return errorJson(`No page with the ID "${check.id}"`, 404, 'NOT_FOUND');
   }
 
   const html = (await env.PAGES_KV.get(kvKey(check.id), 'text')) ?? '';
@@ -276,7 +276,7 @@ export async function updatePage({ request, env, ctx }: Ctx, id: string): Promis
     .first<PageRecord>();
 
   if (!existing) {
-    return errorJson(`找不到页面 "${check.id}"`, 404, 'NOT_FOUND');
+    return errorJson(`No page with the ID "${check.id}"`, 404, 'NOT_FOUND');
   }
 
   let nextTitle: string | undefined;
@@ -308,7 +308,7 @@ export async function updatePage({ request, env, ctx }: Ctx, id: string): Promis
       if (typeof body.html === 'string') nextHtml = body.html;
       if (typeof body.filename === 'string') filename = body.filename;
     } catch {
-      return errorJson('请求体 JSON 格式错误', 400, 'INVALID_JSON');
+      return errorJson('The request body is not valid JSON', 400, 'INVALID_JSON');
     }
   }
 
@@ -318,12 +318,12 @@ export async function updatePage({ request, env, ctx }: Ctx, id: string): Promis
 
   if (nextHtml !== undefined) {
     if (!nextHtml.trim()) {
-      return errorJson('HTML 内容不能为空', 400, 'EMPTY_HTML');
+      return errorJson('The HTML cannot be empty', 400, 'EMPTY_HTML');
     }
     size = utf8ByteLength(nextHtml);
     if (size > MAX_HTML_BYTES) {
       return errorJson(
-        `HTML 文件过大（${(size / 1024 / 1024).toFixed(2)} MiB），最大支持 20 MiB`,
+        `The HTML is too large (${(size / 1024 / 1024).toFixed(2)} MiB). The limit is 20 MiB.`,
         413,
         'PAYLOAD_TOO_LARGE'
       );
@@ -384,7 +384,7 @@ export async function deletePage({ request, env, ctx }: Ctx, id: string): Promis
     .first<{ id: string }>();
 
   if (!existing) {
-    return errorJson(`找不到页面 "${check.id}"`, 404, 'NOT_FOUND');
+    return errorJson(`No page with the ID "${check.id}"`, 404, 'NOT_FOUND');
   }
 
   await Promise.all([

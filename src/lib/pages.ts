@@ -39,19 +39,19 @@ export function validatePageId(
 ): { ok: true; id: string } | { ok: false; error: string } {
   const id = rawId.trim();
   if (!id) {
-    return { ok: false, error: '页面 ID 不能为空' };
+    return { ok: false, error: 'The page ID cannot be empty' };
   }
   if (id.length > 128) {
-    return { ok: false, error: '页面 ID 长度不能超过 128 个字符' };
+    return { ok: false, error: 'The page ID cannot be longer than 128 characters' };
   }
   if (!ID_PATTERN.test(id)) {
     return {
       ok: false,
-      error: '页面 ID 仅支持字母、数字、连字符(-)和下划线(_)，且需以字母或数字开头',
+      error: 'The page ID may contain only letters, numbers, - and _, and must start with a letter or number',
     };
   }
   if (RESERVED_IDS.has(id.toLowerCase())) {
-    return { ok: false, error: `"${id}" 为系统保留路径，请更换其他 ID` };
+    return { ok: false, error: `"${id}" is a reserved path. Choose another ID.` };
   }
   return { ok: true, id };
 }

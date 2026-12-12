@@ -8,32 +8,32 @@ import { execFile } from 'node:child_process';
 const CONFIG_PATH = path.join(os.homedir(), '.pagedrop.json');
 
 function printHelp() {
-  console.log(`pagedrop CLI - 把 HTML 文件发布到你自己的 Pagedrop 站点
+  console.log(`pagedrop CLI - publish HTML files to your own Pagedrop site
 
-用法:
-  pages upload <file|-> [options]   上传 HTML 文件（使用 "-" 从 stdin 读取）
-  pages list [--q <kw>] [--json]    查看所有已上传页面
-  pages pull <id> [-o <file>]       拉取指定页面的 HTML 源码
-  pages delete <id>                 删除指定页面
-  pages config [options]            查看或保存站点地址和令牌
+Usage:
+  pages upload <file|-> [options]   Publish an HTML file ("-" reads from stdin)
+  pages list [--q <kw>] [--json]    List all pages
+  pages pull <id> [-o <file>]       Download a page's HTML source
+  pages delete <id>                 Delete a page
+  pages config [options]            Show or save the site URL and token
 
-upload 选项:
-  --id <id>          自定义页面 ID（留空自动生成 UUID）
-  --title <title>    页面标题（留空自动提取 HTML 的 <title>）
-  --desc <text>      页面备注描述
-  -f, --force        如果 ID 已存在则直接覆盖
-  -o, --open         上传成功后在浏览器打开页面
+upload options:
+  --id <id>          Page ID, used as its path (default: a generated UUID)
+  --title <title>    Page title (default: the HTML <title>)
+  --desc <text>      Note shown in the page list
+  -f, --force        Replace the page if the ID already exists
+  -o, --open         Open the page in a browser afterwards
 
-全局选项:
-  --url <url>        站点地址（默认读取 ~/.pagedrop.json，或环境变量 PAGES_URL）
-  --token <token>    命令行令牌（默认读取 ~/.pagedrop.json，或环境变量 PAGES_TOKEN）
-                     登录网页端后在「账户」里生成；ADMIN_TOKEN 也可以用
-  -h, --help         显示帮助
+Global options:
+  --url <url>        Site URL (default: ~/.pagedrop.json, or the PAGES_URL env var)
+  --token <token>    CLI token (default: ~/.pagedrop.json, or the PAGES_TOKEN env var)
+                     Create one under Account in the web UI; ADMIN_TOKEN works too
+  -h, --help         Show this help
 
-示例:
+Examples:
   pages config --url https://pages.example.com --token pd_xxxxxxxx
   pages upload ./demo.html
-  pages upload ./demo.html --id hello --title "我的示例" -f -o
+  pages upload ./demo.html --id hello --title "My demo" -f -o
   echo "<h1>Hi</h1>" | pages upload - --title "Inline"
 `);
 }
@@ -107,7 +107,7 @@ function resolveEnv(flags) {
   const cfg = loadConfig();
   const baseUrl = String(flags.url || process.env.PAGES_URL || cfg.url || '').replace(/\/+$/, '');
   if (!baseUrl) {
-    console.error('错误: 还没有配置站点地址。请先运行: pages config --url https://你的域名 --token <令牌>');
+    console.error('Error: no site URL configured. Run: pages config --url https://your-domain --token <token>');
     process.exit(1);
   }
   const token = flags.token || process.env.PAGES_TOKEN || cfg.token || '';
@@ -115,7 +115,7 @@ function resolveEnv(flags) {
 }
 
 function maskToken(token) {
-  if (!token) return '(未设置)';
+  if (!token) return '(not set)';
   if (token.length <= 8) return '*'.repeat(token.length);
   return `${token.slice(0, 4)}...${token.slice(-4)}`;
 }
@@ -158,22 +158,22 @@ async function cmdConfig(flags) {
   }
   if (changed) {
     saveConfig(cfg);
-    console.log(`配置已保存到 ${CONFIG_PATH}`);
+    console.log(`Saved to ${CONFIG_PATH}`);
   }
-  console.log(`URL:   ${cfg.url || '(未设置)'}`);
+  console.log(`URL:   ${cfg.url || '(not set)'}`);
   console.log(`Token: ${maskToken(cfg.token || '')}`);
 }
 
 async function cmdUpload(positionals, flags) {
   const target = positionals[1];
   if (!target) {
-    console.error('错误: 请指定要上传的 HTML 文件路径（或使用 "-" 从 stdin 读取）');
+    console.error('Error: pass the HTML file to publish (or "-" to read from stdin)');
     process.exit(1);
   }
 
   const { baseUrl, token } = resolveEnv(flags);
   if (!token) {
-    console.error('错误: 还没有配置令牌。登录网页端，在「账户」里生成命令行令牌，然后运行: pages config --token <令牌>');
+    console.error('Error: no token configured. Sign in to the web UI, create a CLI token under Account, then run: pages config --token <token>');
     process.exit(1);
   }
 
@@ -184,7 +184,7 @@ async function cmdUpload(positionals, flags) {
   } else {
     const resolvedPath = path.resolve(target);
     if (!fs.existsSync(resolvedPath)) {
-      console.error(`错误: 找不到文件 ${resolvedPath}`);
+      console.error(`Error: file not found: ${resolvedPath}`);
       process.exit(1);
     }
     html = fs.readFileSync(resolvedPath, 'utf8');
@@ -211,17 +211,17 @@ async function cmdUpload(positionals, flags) {
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    console.error(`上传失败 (${res.status}): ${data.error || res.statusText}`);
+    console.error(`Publish failed (${res.status}): ${data.error || res.statusText}`);
     process.exit(1);
   }
 
   const page = data.page;
   const url = data.url || `${baseUrl}/${page.id}`;
-  console.log(`${data.overwritten ? '已覆盖更新' : '上传成功'}!`);
-  console.log(`  标题: ${page.title}`);
-  console.log(`  ID:   ${page.id}`);
-  console.log(`  大小: ${formatBytes(page.size)}`);
-  console.log(`  链接: ${url}`);
+  console.log(`${data.overwritten ? 'Replaced' : 'Published'}`);
+  console.log(`  Title: ${page.title}`);
+  console.log(`  ID:    ${page.id}`);
+  console.log(`  Size:  ${formatBytes(page.size)}`);
+  console.log(`  URL:   ${url}`);
 
   if (flags.open) {
     openInBrowser(url);
@@ -238,7 +238,7 @@ async function cmdList(flags) {
   const res = await fetch(url);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    console.error(`获取列表失败 (${res.status}): ${data.error || res.statusText}`);
+    console.error(`Couldn't list pages (${res.status}): ${data.error || res.statusText}`);
     process.exit(1);
   }
 
@@ -249,13 +249,13 @@ async function cmdList(flags) {
 
   const pages = data.pages || [];
   if (pages.length === 0) {
-    console.log('暂无已上传页面。');
+    console.log('No pages yet.');
     return;
   }
 
-  console.log(`共 ${pages.length} 个页面 (${baseUrl}):\n`);
+  console.log(`${pages.length} page${pages.length === 1 ? '' : 's'} (${baseUrl}):\n`);
   for (const p of pages) {
-    const time = new Date(p.updated_at).toLocaleString('zh-CN');
+    const time = new Date(p.updated_at).toLocaleString();
     console.log(`• ${p.title}`);
     console.log(`  ${baseUrl}/${p.id}  (${formatBytes(p.size)} · ${time})`);
     if (p.description) {
@@ -267,7 +267,7 @@ async function cmdList(flags) {
 async function cmdPull(positionals, flags) {
   const id = positionals[1];
   if (!id) {
-    console.error('错误: 请指定页面 ID，例如: pages pull my-demo');
+    console.error('Error: pass a page ID, e.g. pages pull my-demo');
     process.exit(1);
   }
 
@@ -275,14 +275,14 @@ async function cmdPull(positionals, flags) {
   const res = await fetch(`${baseUrl}/api/pages/${encodeURIComponent(id)}`);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    console.error(`拉取失败 (${res.status}): ${data.error || res.statusText}`);
+    console.error(`Download failed (${res.status}): ${data.error || res.statusText}`);
     process.exit(1);
   }
 
   const outFile = typeof flags.output === 'string' ? flags.output : undefined;
   if (outFile) {
     fs.writeFileSync(path.resolve(outFile), data.html ?? '', 'utf8');
-    console.log(`已保存到 ${path.resolve(outFile)}`);
+    console.log(`Saved to ${path.resolve(outFile)}`);
   } else {
     process.stdout.write(data.html ?? '');
   }
@@ -291,13 +291,13 @@ async function cmdPull(positionals, flags) {
 async function cmdDelete(positionals, flags) {
   const id = positionals[1];
   if (!id) {
-    console.error('错误: 请指定要删除的页面 ID，例如: pages delete my-demo');
+    console.error('Error: pass the ID of the page to delete, e.g. pages delete my-demo');
     process.exit(1);
   }
 
   const { baseUrl, token } = resolveEnv(flags);
   if (!token) {
-    console.error('错误: 还没有配置令牌。登录网页端，在「账户」里生成命令行令牌，然后运行: pages config --token <令牌>');
+    console.error('Error: no token configured. Sign in to the web UI, create a CLI token under Account, then run: pages config --token <token>');
     process.exit(1);
   }
 
@@ -309,10 +309,10 @@ async function cmdDelete(positionals, flags) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    console.error(`删除失败 (${res.status}): ${data.error || res.statusText}`);
+    console.error(`Delete failed (${res.status}): ${data.error || res.statusText}`);
     process.exit(1);
   }
-  console.log(`已删除页面: ${id}`);
+  console.log(`Deleted ${id}`);
 }
 
 async function main() {
@@ -345,7 +345,7 @@ async function main() {
       await cmdDelete(positionals, flags);
       break;
     default:
-      console.error(`未知命令: ${cmd}\n`);
+      console.error(`Unknown command: ${cmd}\n`);
       printHelp();
       process.exit(1);
   }

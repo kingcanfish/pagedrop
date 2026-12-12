@@ -188,10 +188,10 @@ export async function requireAdmin(
 ): Promise<AuthResult | Response> {
   const auth = await authenticate(request, env, ctx);
   if (!auth) {
-    return errorJson('未登录或凭证无效，请先登录', 401, 'UNAUTHORIZED');
+    return errorJson('Not signed in, or the credential is invalid', 401, 'UNAUTHORIZED');
   }
   if (auth.method === 'api_token' && options.allowApiToken === false) {
-    return errorJson('此操作需要在网页端登录后进行，CLI 令牌无权执行', 403, 'FORBIDDEN');
+    return errorJson('This action needs a browser sign-in; CLI tokens cannot do it', 403, 'FORBIDDEN');
   }
   return auth;
 }

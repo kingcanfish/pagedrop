@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -24,64 +24,64 @@
         <h1 class="site-name"><a href="/" id="siteName">Pages</a></h1>
         <p class="site-count" id="siteCount"></p>
       </div>
-      <nav class="masthead-actions" aria-label="站点操作">
-        <button type="button" class="btn btn-quiet btn-icon" id="themeBtn" aria-label="切换深色或浅色外观">
+      <nav class="masthead-actions" aria-label="Site actions">
+        <button type="button" class="btn btn-quiet btn-icon" id="themeBtn" aria-label="Switch between light and dark">
           <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
           <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
         </button>
         <button type="button" class="btn btn-quiet" id="cliBtn">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg>
-          命令行
+          CLI
         </button>
-        <button type="button" class="btn btn-outline" id="accountBtn">登录</button>
+        <button type="button" class="btn btn-outline" id="accountBtn">Sign in</button>
         <button type="button" class="btn btn-primary" id="publishBtn">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
-          发布页面
+          Publish page
         </button>
       </nav>
     </header>
 
     <div class="controls">
       <label class="search">
-        <span class="visually-hidden">搜索页面</span>
+        <span class="visually-hidden">Search pages</span>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-        <input id="searchInput" type="search" placeholder="搜索标题、路径或备注" autocomplete="off" />
+        <input id="searchInput" type="search" placeholder="Search by title, path or note" autocomplete="off" />
       </label>
-      <div class="sort" role="group" aria-label="排序方式">
-        <button type="button" class="sort-option" data-sort="updated_desc" aria-pressed="true">最近更新</button>
-        <button type="button" class="sort-option" data-sort="created_desc" aria-pressed="false">最新创建</button>
-        <button type="button" class="sort-option" data-sort="title_asc" aria-pressed="false">标题</button>
-        <button type="button" class="sort-option" data-sort="size_desc" aria-pressed="false">大小</button>
+      <div class="sort" role="group" aria-label="Sort by">
+        <button type="button" class="sort-option" data-sort="updated_desc" aria-pressed="true">Recently updated</button>
+        <button type="button" class="sort-option" data-sort="created_desc" aria-pressed="false">Newest</button>
+        <button type="button" class="sort-option" data-sort="title_asc" aria-pressed="false">Title</button>
+        <button type="button" class="sort-option" data-sort="size_desc" aria-pressed="false">Size</button>
       </div>
     </div>
 
     <main class="workspace" id="workspace" data-pending>
-      <section class="index-column" aria-label="全部页面">
+      <section class="index-column" aria-label="All pages">
         <ol class="index" id="pageIndex"></ol>
         <div class="notice hidden" id="notice">
           <h2 id="noticeTitle"></h2>
           <p id="noticeText"></p>
           <div class="notice-actions" id="noticeActions">
-            <button type="button" class="btn btn-primary" id="noticePublishBtn">发布页面</button>
-            <button type="button" class="btn btn-outline" id="noticeCliBtn">用命令行发布</button>
+            <button type="button" class="btn btn-primary" id="noticePublishBtn">Publish page</button>
+            <button type="button" class="btn btn-outline" id="noticeCliBtn">Publish from the command line</button>
           </div>
         </div>
       </section>
 
-      <aside class="preview" id="preview" aria-label="页面预览">
+      <aside class="preview" id="preview" aria-label="Page preview">
         <div class="preview-bar">
           <a class="preview-path" id="previewPath" href="#" target="_blank" rel="noopener"></a>
           <div class="preview-actions" id="previewActions"></div>
         </div>
         <div class="preview-frame" id="previewFrame">
-          <iframe id="previewIframe" title="页面预览" sandbox="allow-scripts" loading="lazy" tabindex="-1"></iframe>
+          <iframe id="previewIframe" title="Page preview" sandbox="allow-scripts" loading="lazy" tabindex="-1"></iframe>
         </div>
         <dl class="preview-meta" id="previewMeta"></dl>
       </aside>
     </main>
 
     <footer class="colophon">
-      <span>Pagedrop，运行在 Cloudflare Workers 上的 HTML 页面托管。</span>
+      <span>Pagedrop: HTML page hosting on Cloudflare Workers.</span>
     </footer>
   </div>
 
@@ -89,58 +89,58 @@
   <dialog class="dialog dialog-wide" id="editorDialog" aria-labelledby="editorTitle">
     <form id="editorForm" class="dialog-body" novalidate>
       <header class="dialog-head">
-        <h2 id="editorTitle">发布页面</h2>
-        <button type="button" class="dialog-close" data-close aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        <h2 id="editorTitle">Publish page</h2>
+        <button type="button" class="dialog-close" data-close aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </header>
 
       <div class="source-tabs" role="tablist">
-        <button type="button" class="source-tab" role="tab" id="tabFile" aria-selected="true">上传文件</button>
-        <button type="button" class="source-tab" role="tab" id="tabCode" aria-selected="false">粘贴代码</button>
+        <button type="button" class="source-tab" role="tab" id="tabFile" aria-selected="true">Upload file</button>
+        <button type="button" class="source-tab" role="tab" id="tabCode" aria-selected="false">Paste code</button>
       </div>
 
       <div id="filePanel">
         <button type="button" class="dropzone" id="dropzone">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>
-          <strong id="dropzoneTitle">把 .html 文件拖到这里，或点击选择</strong>
-          <span id="dropzoneMeta">单个 HTML 文件，最大 20 MiB</span>
+          <strong id="dropzoneTitle">Drop an .html file here, or click to choose</strong>
+          <span id="dropzoneMeta">One HTML file, up to 20 MiB</span>
         </button>
         <input id="fileInput" type="file" accept=".html,.htm,text/html" hidden />
       </div>
 
       <div id="codePanel" class="hidden">
-        <textarea id="htmlInput" class="code" rows="12" spellcheck="false" aria-label="HTML 代码" placeholder="<!doctype html>&#10;<html>&#10;  …&#10;</html>"></textarea>
+        <textarea id="htmlInput" class="code" rows="12" spellcheck="false" aria-label="HTML code" placeholder="<!doctype html>&#10;<html>&#10;  …&#10;</html>"></textarea>
       </div>
 
       <div class="field-pair">
         <div class="field">
-          <label for="idInput">路径</label>
+          <label for="idInput">Path</label>
           <div class="path-input">
             <span id="pathPrefix">/</span>
-            <input id="idInput" type="text" maxlength="128" placeholder="留空则自动生成" autocomplete="off" spellcheck="false" />
+            <input id="idInput" type="text" maxlength="128" placeholder="auto-generated" autocomplete="off" spellcheck="false" />
           </div>
-          <p class="field-hint" id="idHint">字母、数字、- 和 _</p>
+          <p class="field-hint" id="idHint">Letters, numbers, - and _</p>
         </div>
         <div class="field">
-          <label for="titleInput">标题</label>
-          <input id="titleInput" type="text" maxlength="200" placeholder="留空则使用页面的 &lt;title&gt;" />
+          <label for="titleInput">Title</label>
+          <input id="titleInput" type="text" maxlength="200" placeholder="Defaults to the page's &lt;title&gt;" />
         </div>
       </div>
 
       <div class="field">
-        <label for="descInput">备注</label>
-        <input id="descInput" type="text" maxlength="500" placeholder="可选，只显示在列表里" />
+        <label for="descInput">Note</label>
+        <input id="descInput" type="text" maxlength="500" placeholder="Optional, shown only in the list" />
       </div>
 
       <label class="check" id="overwriteRow">
         <input type="checkbox" id="overwriteInput" />
-        <span>路径已被占用时，替换原来的页面</span>
+        <span>Replace the existing page if the path is taken</span>
       </label>
 
       <p class="form-error hidden" id="editorError" role="alert"></p>
 
       <footer class="dialog-foot">
-        <button type="button" class="btn btn-outline" data-close>取消</button>
-        <button type="submit" class="btn btn-primary" id="editorSubmit">发布</button>
+        <button type="button" class="btn btn-outline" data-close>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="editorSubmit">Publish</button>
       </footer>
     </form>
   </dialog>
@@ -149,29 +149,29 @@
   <dialog class="dialog" id="loginDialog" aria-labelledby="loginTitle">
     <div class="dialog-body">
       <header class="dialog-head">
-        <h2 id="loginTitle">登录</h2>
-        <button type="button" class="dialog-close" data-close aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        <h2 id="loginTitle">Sign in</h2>
+        <button type="button" class="dialog-close" data-close aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </header>
 
       <div id="loginPasskey">
-        <p class="dialog-lead">用这台设备的指纹、面容或系统密码登录，不需要输入任何密钥。</p>
-        <button type="button" class="btn btn-primary btn-block" id="passkeyLoginBtn">用通行密钥登录</button>
+        <p class="dialog-lead">Use this device's fingerprint, face or screen lock. Nothing to type.</p>
+        <button type="button" class="btn btn-primary btn-block" id="passkeyLoginBtn">Sign in with a passkey</button>
       </div>
 
       <div id="loginSetup" class="hidden">
-        <p class="dialog-lead">这个站点还没有设置管理密钥，暂时无法登录。在项目目录运行下面的命令，设置一个足够长的随机字符串：</p>
+        <p class="dialog-lead">This site has no admin token yet, so nobody can sign in. Run this in the project directory and enter a long random string:</p>
         <pre class="snippet"><code>npx wrangler secret put ADMIN_TOKEN</code></pre>
       </div>
 
       <details class="token-login" id="tokenLogin">
-        <summary id="tokenLoginSummary">改用管理密钥登录</summary>
+        <summary id="tokenLoginSummary">Use the admin token instead</summary>
         <form id="tokenForm">
-          <p class="dialog-lead" id="tokenLead">输入部署时设置的 <code>ADMIN_TOKEN</code>。登录后添加一个通行密钥，以后就不用再输入它。</p>
+          <p class="dialog-lead" id="tokenLead">Enter the <code>ADMIN_TOKEN</code> you set when deploying. Add a passkey after signing in and you won't need it again.</p>
           <div class="field">
-            <label for="tokenInput">管理密钥</label>
+            <label for="tokenInput">Admin token</label>
             <input id="tokenInput" type="password" autocomplete="current-password" required />
           </div>
-          <button type="submit" class="btn btn-primary btn-block" id="tokenSubmit">登录</button>
+          <button type="submit" class="btn btn-primary btn-block" id="tokenSubmit">Sign in</button>
         </form>
       </details>
 
@@ -183,40 +183,40 @@
   <dialog class="dialog dialog-wide" id="accountDialog" aria-labelledby="accountTitle">
     <div class="dialog-body">
       <header class="dialog-head">
-        <h2 id="accountTitle">账户</h2>
-        <button type="button" class="dialog-close" data-close aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        <h2 id="accountTitle">Account</h2>
+        <button type="button" class="dialog-close" data-close aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </header>
 
       <section class="account-section">
         <div class="account-section-head">
-          <h3>通行密钥</h3>
-          <button type="button" class="btn btn-outline btn-small" id="addPasskeyBtn">添加通行密钥</button>
+          <h3>Passkeys</h3>
+          <button type="button" class="btn btn-outline btn-small" id="addPasskeyBtn">Add passkey</button>
         </div>
-        <p class="callout hidden" id="passkeyInvite">添加一个通行密钥，下次用指纹或面容就能登录，不用再记管理密钥。</p>
-        <p class="section-note hidden" id="passkeyUnsupported">这个浏览器不支持通行密钥。</p>
+        <p class="callout hidden" id="passkeyInvite">Add a passkey to sign in with your fingerprint or face next time, without the admin token.</p>
+        <p class="section-note hidden" id="passkeyUnsupported">This browser doesn't support passkeys.</p>
         <ul class="credential-list" id="passkeyList"></ul>
       </section>
 
       <section class="account-section">
         <div class="account-section-head">
-          <h3>命令行令牌</h3>
+          <h3>CLI tokens</h3>
         </div>
-        <p class="section-note">给命令行或脚本用的独立令牌，可以随时撤销。忘了就撤销旧的，再生成一个新的。</p>
+        <p class="section-note">Separate tokens for the CLI and scripts. Revoke any of them at any time; if you lose one, revoke it and create another.</p>
         <form class="token-create" id="tokenCreateForm">
-          <label class="visually-hidden" for="tokenNameInput">令牌名称</label>
-          <input id="tokenNameInput" type="text" maxlength="60" placeholder="名称，例如 MacBook" />
-          <button type="submit" class="btn btn-outline btn-small">生成令牌</button>
+          <label class="visually-hidden" for="tokenNameInput">Token name</label>
+          <input id="tokenNameInput" type="text" maxlength="60" placeholder="Name, e.g. MacBook" />
+          <button type="submit" class="btn btn-outline btn-small">Create token</button>
         </form>
         <div class="token-reveal hidden" id="tokenReveal">
-          <p>令牌只显示这一次。在终端运行下面的命令保存它：</p>
+          <p>This token is shown only once. Run this command in your terminal to save it:</p>
           <pre class="snippet"><code id="tokenRevealCode"></code></pre>
-          <button type="button" class="btn btn-primary btn-small" id="tokenRevealCopy">复制命令</button>
+          <button type="button" class="btn btn-primary btn-small" id="tokenRevealCopy">Copy command</button>
         </div>
         <ul class="credential-list" id="tokenList"></ul>
       </section>
 
       <footer class="dialog-foot">
-        <button type="button" class="btn btn-outline" id="logoutBtn">退出登录</button>
+        <button type="button" class="btn btn-outline" id="logoutBtn">Sign out</button>
       </footer>
     </div>
   </dialog>
@@ -225,31 +225,31 @@
   <dialog class="dialog dialog-wide" id="cliDialog" aria-labelledby="cliTitle">
     <div class="dialog-body">
       <header class="dialog-head">
-        <h2 id="cliTitle">用命令行发布</h2>
-        <button type="button" class="dialog-close" data-close aria-label="关闭"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        <h2 id="cliTitle">Publish from the command line</h2>
+        <button type="button" class="dialog-close" data-close aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </header>
       <ol class="steps">
         <li>
-          <p>在 Pagedrop 项目目录安装 <code>pages</code> 命令。</p>
+          <p>Install the <code>pages</code> command from the Pagedrop project directory.</p>
           <pre class="snippet"><code>npm link</code></pre>
         </li>
         <li>
-          <p>登录后在「账户」里生成一个命令行令牌，然后保存站点地址和令牌。</p>
+          <p>Sign in, create a CLI token under Account, then save the site URL and token.</p>
           <pre class="snippet"><code id="cliConfigCode"></code></pre>
         </li>
         <li>
-          <p>发布一个文件。加 <code>--id</code> 指定路径，<code>-f</code> 替换已有页面，<code>-o</code> 发布后打开。</p>
+          <p>Publish a file. <code>--id</code> sets the path, <code>-f</code> replaces an existing page, <code>-o</code> opens it afterwards.</p>
           <pre class="snippet"><code>pages upload ./index.html
 pages upload ./demo.html --id my-demo -f -o</code></pre>
         </li>
         <li>
-          <p>查看、取回或删除页面。</p>
+          <p>List, download or delete pages.</p>
           <pre class="snippet"><code>pages list
 pages pull my-demo -o backup.html
 pages delete my-demo</code></pre>
         </li>
       </ol>
-      <p class="section-note">不想装命令行，也可以直接用 curl：</p>
+      <p class="section-note">Or skip the CLI and use curl:</p>
       <pre class="snippet"><code id="cliCurlCode"></code></pre>
     </div>
   </dialog>

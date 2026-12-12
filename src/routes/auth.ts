@@ -116,7 +116,7 @@ export async function handleStatus({ request, env, ctx }: Ctx): Promise<Response
 export async function handleTokenLogin({ request, env }: Ctx): Promise<Response> {
   if (!adminTokenConfigured(env)) {
     return errorJson(
-      '服务端尚未配置 ADMIN_TOKEN。请运行 wrangler secret put ADMIN_TOKEN 后重试。',
+      'ADMIN_TOKEN is not configured. Run `wrangler secret put ADMIN_TOKEN` and try again.',
       503,
       'ADMIN_TOKEN_NOT_CONFIGURED'
     );
@@ -124,7 +124,7 @@ export async function handleTokenLogin({ request, env }: Ctx): Promise<Response>
   const body = await readJson(request);
   const token = typeof body.token === 'string' ? body.token.trim() : '';
   if (!(await isAdminToken(env, token))) {
-    return errorJson('管理密钥不正确', 401, 'INVALID_TOKEN');
+    return errorJson('Incorrect admin token', 401, 'INVALID_TOKEN');
   }
   const cookie = await createSession(request, env, 'admin_token');
   return json({ ok: true }, 200, { 'Set-Cookie': cookie });
@@ -152,7 +152,7 @@ export async function handleRegisterOptions({ request, env, ctx }: Ctx): Promise
     Pick<PasskeyRow, 'id' | 'transports'>
   >();
   if (existing.results.length >= MAX_PASSKEYS) {
-    return errorJson(`最多保存 ${MAX_PASSKEYS} 个通行密钥，请先移除不用的`, 409, 'TOO_MANY_PASSKEYS');
+    return errorJson(`At most ${MAX_PASSKEYS} passkeys can be saved. Remove one you no longer use.`, 409, 'TOO_MANY_PASSKEYS');
   }
 
   const { rpID } = relyingParty(request);
@@ -160,7 +160,7 @@ export async function handleRegisterOptions({ request, env, ctx }: Ctx): Promise
     rpName: rpID,
     rpID,
     userName: 'admin',
-    userDisplayName: `${rpID} 管理员`,
+    userDisplayName: `${rpID} admin`,
     userID: Uint8Array.from('admin', (c) => c.charCodeAt(0)),
     attestationType: 'none',
     supportedAlgorithmIDs: [-8, -7, -257],
@@ -181,7 +181,7 @@ export async function handleRegisterVerify({ request, env, ctx }: Ctx): Promise<
 
   const expectedChallenge = await takeChallenge(request, env, 'register');
   if (!expectedChallenge) {
-    return errorJson('验证已过期，请重新添加通行密钥', 400, 'CHALLENGE_EXPIRED');
+    return errorJson('The request expired. Add the passkey again.', 400, 'CHALLENGE_EXPIRED');
   }
 
   const body = await readJson(request);
@@ -196,14 +196,14 @@ export async function handleRegisterVerify({ request, env, ctx }: Ctx): Promise<
       requireUserVerification: true,
     });
   } catch (err) {
-    return errorJson(`通行密钥验证失败：${(err as Error).message}`, 400, 'PASSKEY_INVALID');
+    return errorJson(`Passkey verification failed: ${(err as Error).message}`, 400, 'PASSKEY_INVALID');
   }
   if (!result.verified || !result.registrationInfo) {
-    return errorJson('通行密钥验证失败', 400, 'PASSKEY_INVALID');
+    return errorJson('Passkey verification failed', 400, 'PASSKEY_INVALID');
   }
 
   const { credential } = result.registrationInfo;
-  const name = (typeof body.name === 'string' ? body.name.trim() : '').slice(0, 60) || '通行密钥';
+  const name = (typeof body.name === 'string' ? body.name.trim() : '').slice(0, 60) || 'Passkey';
   const now = new Date().toISOString();
   await env.PAGES_DB.prepare(
     `INSERT INTO passkeys (id, public_key, counter, transports, name, created_at)
@@ -229,7 +229,7 @@ export async function handleLoginOptions({ request, env }: Ctx): Promise<Respons
     Pick<PasskeyRow, 'id' | 'transports'>
   >();
   if (existing.results.length === 0) {
-    return errorJson('还没有添加通行密钥，请先用管理密钥登录', 404, 'NO_PASSKEYS');
+    return errorJson('No passkey has been added yet. Sign in with the admin token first.', 404, 'NO_PASSKEYS');
   }
 
   const { rpID } = relyingParty(request);
@@ -249,7 +249,7 @@ export async function handleLoginOptions({ request, env }: Ctx): Promise<Respons
 export async function handleLoginVerify({ request, env }: Ctx): Promise<Response> {
   const expectedChallenge = await takeChallenge(request, env, 'login');
   if (!expectedChallenge) {
-    return errorJson('验证已过期，请重试', 400, 'CHALLENGE_EXPIRED');
+    return errorJson('The request expired. Try again.', 400, 'CHALLENGE_EXPIRED');
   }
 
   const body = await readJson(request);
@@ -259,7 +259,7 @@ export async function handleLoginVerify({ request, env }: Ctx): Promise<Response
     .bind(credentialId)
     .first<PasskeyRow>();
   if (!row) {
-    return errorJson('这个通行密钥不属于本站，或已被移除', 401, 'PASSKEY_UNKNOWN');
+    return errorJson('This passkey does not belong to this site, or it was removed', 401, 'PASSKEY_UNKNOWN');
   }
 
   const { rpID, origin } = relyingParty(request);
@@ -281,10 +281,10 @@ export async function handleLoginVerify({ request, env }: Ctx): Promise<Response
       },
     });
   } catch (err) {
-    return errorJson(`通行密钥验证失败：${(err as Error).message}`, 401, 'PASSKEY_INVALID');
+    return errorJson(`Passkey verification failed: ${(err as Error).message}`, 401, 'PASSKEY_INVALID');
   }
   if (!result.verified) {
-    return errorJson('通行密钥验证失败', 401, 'PASSKEY_INVALID');
+    return errorJson('Passkey verification failed', 401, 'PASSKEY_INVALID');
   }
 
   await env.PAGES_DB.prepare('UPDATE passkeys SET counter = ?, last_used_at = ? WHERE id = ?')
@@ -312,13 +312,13 @@ export async function handleDeletePasskey({ request, env, ctx }: Ctx, id: string
 
   if (!adminTokenConfigured(env) && (await countPasskeys(env)) <= 1) {
     return errorJson(
-      '这是最后一个通行密钥，且服务端没有配置 ADMIN_TOKEN，移除后将无法再登录',
+      'This is the last passkey and ADMIN_TOKEN is not configured. Removing it would lock you out.',
       409,
       'LAST_PASSKEY'
     );
   }
   const result = await env.PAGES_DB.prepare('DELETE FROM passkeys WHERE id = ?').bind(id).run();
-  if (!result.meta.changes) return errorJson('找不到这个通行密钥', 404, 'NOT_FOUND');
+  if (!result.meta.changes) return errorJson('Passkey not found', 404, 'NOT_FOUND');
   return json({ ok: true });
 }
 
@@ -339,7 +339,7 @@ export async function handleCreateToken({ request, env, ctx }: Ctx): Promise<Res
 
   const count = await env.PAGES_DB.prepare('SELECT COUNT(*) AS n FROM api_tokens').first<{ n: number }>();
   if ((count?.n ?? 0) >= MAX_API_TOKENS) {
-    return errorJson(`最多保存 ${MAX_API_TOKENS} 个 CLI 令牌，请先撤销不用的`, 409, 'TOO_MANY_TOKENS');
+    return errorJson(`At most ${MAX_API_TOKENS} CLI tokens can be saved. Revoke one you no longer use.`, 409, 'TOO_MANY_TOKENS');
   }
 
   const body = await readJson(request);
@@ -366,6 +366,6 @@ export async function handleDeleteToken({ request, env, ctx }: Ctx, id: string):
   const auth = await requireAdmin(request, env, ctx, { allowApiToken: false });
   if (auth instanceof Response) return auth;
   const result = await env.PAGES_DB.prepare('DELETE FROM api_tokens WHERE id = ?').bind(id).run();
-  if (!result.meta.changes) return errorJson('找不到这个令牌', 404, 'NOT_FOUND');
+  if (!result.meta.changes) return errorJson('Token not found', 404, 'NOT_FOUND');
   return json({ ok: true });
 }
