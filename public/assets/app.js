@@ -1,4 +1,5 @@
 const THEME_KEY = 'pagedrop_theme';
+const COUNT_KEY = 'pagedrop_page_count';
 const PREVIEW_WIDTH = 1280;
 const wideScreen = window.matchMedia('(min-width: 961px)');
 const passkeysSupported = Boolean(window.PublicKeyCredential && navigator.credentials);
@@ -267,9 +268,25 @@ function selectPage(id) {
   renderPreview(state.pages.find((p) => p.id === id) || null);
 }
 
+/**
+ * What to show while the list loads. The page count from the last visit decides,
+ * so the layout that appears first is the one that stays: an empty site goes
+ * straight to its empty state, and a first visit shows nothing until it knows.
+ */
 function renderPlaceholders() {
+  const known = localStorage.getItem(COUNT_KEY);
+  if (known === '0') {
+    state.loaded = true;
+    renderIndex();
+    return;
+  }
+  const count = Number(known);
+  if (!(count > 0)) return; // unknown: stay blank
+  $('workspace').removeAttribute('data-pending');
   $('pageIndex').replaceChildren(
-    ...Array.from({ length: 6 }, () => el('li', { class: 'row-placeholder', 'aria-hidden': 'true' }))
+    ...Array.from({ length: Math.min(count, 8) }, () =>
+      el('li', { class: 'row-placeholder', 'aria-hidden': 'true' })
+    )
   );
 }
 
@@ -328,9 +345,12 @@ async function loadPages({ quiet = false } = {}) {
     const data = await api('/api/pages');
     state.pages = Array.isArray(data.pages) ? data.pages : [];
     state.loaded = true;
+    localStorage.setItem(COUNT_KEY, String(state.pages.length));
+    $('workspace').removeAttribute('data-pending');
     renderIndex();
   } catch (err) {
     $('pageIndex').replaceChildren();
+    $('workspace').setAttribute('data-pending', '');
     toast(`页面列表加载失败：${err.message}`, 'error');
   }
 }

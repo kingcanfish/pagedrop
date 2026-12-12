@@ -445,8 +445,11 @@ p code {
   grid-template-columns: 1fr;
 }
 
+/* Until the page list is known, neither the list nor the preview is drawn. */
 .workspace[data-empty] .preview,
-.workspace[data-empty] .index {
+.workspace[data-empty] .index,
+.workspace[data-pending] .preview,
+.workspace[data-pending] .index {
   display: none;
 }
 
