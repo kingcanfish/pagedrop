@@ -98,6 +98,19 @@ body {
   margin: 0;
 }
 
+/* Chinese text replaces the English markup at startup; hide the page until then.
+   The animation is a safety net that reveals it even if the script never runs. */
+html[data-lang="zh"]:not([data-i18n-ready]) body {
+  visibility: hidden;
+  animation: reveal 0s 1.5s forwards;
+}
+
+@keyframes reveal {
+  to {
+    visibility: visible;
+  }
+}
+
 h1,
 h2,
 h3,

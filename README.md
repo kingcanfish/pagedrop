@@ -7,6 +7,7 @@ Turn a single HTML file into a link you can share. Self-hosted on Cloudflare, an
 - **Fast to publish**: drop a file, paste code, or run `pages upload ./demo.html`, and it is live at `https://your-domain/<path>`
 - **No secret to remember**: sign in to the admin UI with a passkey (Touch ID, Face ID, Windows Hello)
 - **Everything in one list**: search and sort your pages, and point at a row to see a live preview next to it
+- **English and Chinese**: the admin UI follows the browser language, with a switch in the header
 - **Nothing to operate**: one Worker plus D1 and KV. Tables are created on first request, so there is no migration step
 
 ## One-click deploy
@@ -113,6 +114,7 @@ src/index.ts          Request router
 src/routes/           Page API, sign-in API, page serving
 src/lib/              Auth, schema, shared helpers
 public/               Admin UI (static, no build step)
+public/assets/i18n.js Chinese translations for the admin UI
 bin/pages.mjs         Zero-dependency CLI
 wrangler.jsonc        Worker, KV and D1 bindings
 ```

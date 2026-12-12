@@ -1,3 +1,5 @@
+import { errorMessage, lang, locale, switchLanguage, t, translateDocument } from './i18n.js';
+
 const THEME_KEY = 'pagedrop_theme';
 const COUNT_KEY = 'pagedrop_page_count';
 const PREVIEW_WIDTH = 1280;
@@ -32,7 +34,7 @@ async function api(path, { method = 'GET', body } = {}) {
     /* non-JSON error body */
   }
   if (!res.ok) {
-    const err = new Error(data.error || `Request failed (${res.status})`);
+    const err = new Error(errorMessage(data) || t('Request failed ({status})', { status: res.status }));
     err.status = res.status;
     err.code = data.code;
     throw err;
@@ -60,7 +62,7 @@ function toast(message, kind = 'info') {
   setTimeout(() => node.remove(), kind === 'error' ? 5000 : 3000);
 }
 
-async function copyText(text, message = 'Copied') {
+async function copyText(text, message = t('Copied')) {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -84,26 +86,26 @@ function formatBytes(bytes) {
   return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
 }
 
-const relativeTime = new Intl.RelativeTimeFormat('en', { numeric: 'always' });
+const relativeTime = new Intl.RelativeTimeFormat(locale, { numeric: 'always' });
 
 function countLabel(count) {
-  return count === 1 ? '1 page' : `${count} pages`;
+  return t(count === 1 ? '{count} page' : '{count} pages', { count });
 }
 
 function formatRelative(iso) {
   const ts = Date.parse(iso);
   if (!Number.isFinite(ts)) return '';
   const seconds = Math.round((Date.now() - ts) / 1000);
-  if (seconds < 60) return 'just now';
+  if (seconds < 60) return t('just now');
   if (seconds < 3600) return relativeTime.format(-Math.floor(seconds / 60), 'minute');
   if (seconds < 86400) return relativeTime.format(-Math.floor(seconds / 3600), 'hour');
   if (seconds < 2592000) return relativeTime.format(-Math.floor(seconds / 86400), 'day');
-  return new Date(ts).toLocaleDateString();
+  return new Date(ts).toLocaleDateString(locale);
 }
 
 function formatExact(iso) {
   const ts = Date.parse(iso);
-  return Number.isFinite(ts) ? new Date(ts).toLocaleString() : '';
+  return Number.isFinite(ts) ? new Date(ts).toLocaleString(locale) : '';
 }
 
 function showError(node, message) {
@@ -136,7 +138,7 @@ function visiblePages() {
   const by = {
     updated_desc: (a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at),
     created_desc: (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at),
-    title_asc: (a, b) => a.title.localeCompare(b.title),
+    title_asc: (a, b) => a.title.localeCompare(b.title, locale),
     size_desc: (a, b) => (b.size || 0) - (a.size || 0),
   };
   return list.sort(by[state.sort]);
@@ -148,15 +150,15 @@ function pageActions(page) {
     el('button', {
       type: 'button',
       class: 'btn btn-quiet btn-small',
-      text: 'Copy link',
-      onclick: () => copyText(url, 'Link copied'),
+      text: t('Copy link'),
+      onclick: () => copyText(url, t('Link copied')),
     }),
     el('a', {
       class: 'btn btn-quiet btn-small',
       href: url,
       target: '_blank',
       rel: 'noopener',
-      text: 'Open',
+      text: t('Open'),
     }),
   ];
   if (state.auth.authenticated) {
@@ -164,10 +166,10 @@ function pageActions(page) {
       el('button', {
         type: 'button',
         class: 'btn btn-quiet btn-small',
-        text: 'Edit',
+        text: t('Edit'),
         onclick: () => openEditor(page),
       }),
-      confirmButton('Delete', 'Confirm delete', () => deletePage(page))
+      confirmButton(t('Delete'), t('Confirm delete'), () => deletePage(page))
     );
   }
   return actions;
@@ -205,7 +207,7 @@ function renderIndex() {
   $('siteCount').textContent = !state.loaded
     ? ''
     : searching
-      ? `${items.length} of ${countLabel(state.pages.length)}`
+      ? t('{found} of {total}', { found: items.length, total: countLabel(state.pages.length) })
       : countLabel(state.pages.length);
 
   $('workspace').toggleAttribute('data-empty', state.loaded && items.length === 0);
@@ -213,12 +215,14 @@ function renderIndex() {
 
   if (state.loaded && items.length === 0) {
     if (searching) {
-      $('noticeTitle').textContent = 'No matching pages';
-      $('noticeText').textContent = `No title, path or note contains “${state.search.trim()}”. Try another search.`;
+      $('noticeTitle').textContent = t('No matching pages');
+      $('noticeText').textContent = t('No title, path or note contains “{query}”. Try another search.', {
+        query: state.search.trim(),
+      });
       $('noticeActions').classList.add('hidden');
     } else {
-      $('noticeTitle').textContent = 'No pages yet';
-      $('noticeText').textContent = 'Publish an HTML file and it gets a link you can share right away.';
+      $('noticeTitle').textContent = t('No pages yet');
+      $('noticeText').textContent = t('Publish an HTML file and it gets a link you can share right away.');
       $('noticeActions').classList.remove('hidden');
     }
     renderPreview(null);
@@ -251,7 +255,7 @@ function renderIndex() {
         el('time', {
           class: 'row-time',
           datetime: page.updated_at,
-          title: `Updated ${formatExact(page.updated_at)}`,
+          title: t('Updated {when}', { when: formatExact(page.updated_at) }),
           text: formatRelative(page.updated_at),
         }),
         page.description ? el('p', { class: 'row-desc', text: page.description }) : null,
@@ -313,10 +317,10 @@ function renderPreview(page) {
   $('previewActions').replaceChildren(...pageActions(page));
 
   const meta = [
-    page.description ? ['Note', page.description, true] : null,
-    ['Size', formatBytes(page.size)],
-    ['Updated', formatExact(page.updated_at)],
-    ['Created', formatExact(page.created_at)],
+    page.description ? [t('Note'), page.description, true] : null,
+    [t('Size'), formatBytes(page.size)],
+    [t('Updated'), formatExact(page.updated_at)],
+    [t('Created'), formatExact(page.created_at)],
   ].filter(Boolean);
   $('previewMeta').replaceChildren(
     ...meta.map(([term, value, wide]) =>
@@ -357,18 +361,18 @@ async function loadPages({ quiet = false } = {}) {
   } catch (err) {
     $('pageIndex').replaceChildren();
     $('workspace').setAttribute('data-pending', '');
-    toast(`Couldn't load pages: ${err.message}`, 'error');
+    toast(t("Couldn't load pages: {error}", { error: err.message }), 'error');
   }
 }
 
 async function deletePage(page) {
   try {
     await api(`/api/pages/${encodeURIComponent(page.id)}`, { method: 'DELETE' });
-    toast(`Deleted /${page.id}`);
+    toast(t('Deleted /{id}', { id: page.id }));
     await loadPages({ quiet: true });
   } catch (err) {
     if (err.status === 401) return sessionExpired(() => deletePage(page));
-    toast(`Couldn't delete: ${err.message}`, 'error');
+    toast(t("Couldn't delete: {error}", { error: err.message }), 'error');
   }
 }
 
@@ -384,7 +388,7 @@ async function refreshAuth() {
   } catch {
     /* keep the previous state; the next action will surface the error */
   }
-  $('accountBtn').textContent = state.auth.authenticated ? 'Account' : 'Sign in';
+  $('accountBtn').textContent = state.auth.authenticated ? t('Account') : t('Sign in');
   if (state.loaded) renderIndex();
 }
 
@@ -396,9 +400,9 @@ function requireLogin(then) {
 
 function sessionExpired(retry) {
   state.auth.authenticated = false;
-  $('accountBtn').textContent = 'Sign in';
+  $('accountBtn').textContent = t('Sign in');
   renderIndex();
-  toast('Your session expired. Sign in again.', 'error');
+  toast(t('Your session expired. Sign in again.'), 'error');
   state.afterLogin = retry || null;
   startLogin();
 }
@@ -435,12 +439,12 @@ async function finishLogin(method) {
 
   const shouldInvite = method === 'token' && passkeysSupported && state.auth.passkeys === 0;
   if (pending) {
-    toast(shouldInvite ? 'Signed in. Add a passkey under Account to skip the token next time.' : 'Signed in');
+    toast(shouldInvite ? t('Signed in. Add a passkey under Account to skip the token next time.') : t('Signed in'));
     pending();
   } else if (shouldInvite) {
     openAccount();
   } else {
-    toast('Signed in');
+    toast(t('Signed in'));
   }
 }
 
@@ -476,9 +480,9 @@ function toBase64Url(buffer) {
 
 function passkeyErrorMessage(err) {
   if (err?.name === 'NotAllowedError') return '';
-  if (err?.name === 'InvalidStateError') return 'This device already has a passkey for this site';
-  if (err?.name === 'SecurityError') return 'Passkeys need HTTPS or localhost';
-  return err?.message || 'Passkey verification failed';
+  if (err?.name === 'InvalidStateError') return t('This device already has a passkey for this site');
+  if (err?.name === 'SecurityError') return t('Passkeys need HTTPS or localhost');
+  return err?.message || t('Passkey verification failed');
 }
 
 async function passkeyLogin({ silent = false } = {}) {
@@ -540,7 +544,7 @@ function deviceName() {
             ? 'Windows'
             : /Linux/.test(ua)
               ? 'Linux'
-              : 'Device';
+              : t('Device');
   const browser = /Edg\//.test(ua)
     ? 'Edge'
     : /Firefox\//.test(ua)
@@ -550,7 +554,7 @@ function deviceName() {
         : /Safari\//.test(ua)
           ? 'Safari'
           : '';
-  return browser ? `${browser} on ${device}` : device;
+  return browser ? t('{browser} on {device}', { browser, device }) : device;
 }
 
 async function addPasskey() {
@@ -583,7 +587,7 @@ async function addPasskey() {
         },
       },
     });
-    toast('Passkey added');
+    toast(t('Passkey added'));
     await refreshAuth();
     await loadAccount();
   } catch (err) {
@@ -597,16 +601,17 @@ async function addPasskey() {
 
 // ---- Account dialog -----------------------------------------------------------
 
-function credentialItem(name, detail, removeLabel, onRemove) {
+function credentialItem(name, detail, removeLabel, confirmLabel, onRemove) {
   return el('li', {}, [
     el('span', { class: 'credential-name' }, [name, el('span', { class: 'credential-detail', text: detail })]),
-    confirmButton(removeLabel, `Confirm ${removeLabel.toLowerCase()}`, onRemove),
+    confirmButton(removeLabel, confirmLabel, onRemove),
   ]);
 }
 
 function usageDetail(item) {
-  const used = item.last_used_at ? `last used ${formatRelative(item.last_used_at)}` : 'never used';
-  return `Added ${formatRelative(item.created_at)}, ${used}`;
+  const used = item.last_used_at ? t('last used {when}', { when: formatRelative(item.last_used_at) })
+    : t('never used');
+  return t('Added {when}, {used}', { when: formatRelative(item.created_at), used });
 }
 
 async function loadAccount() {
@@ -620,24 +625,29 @@ async function loadAccount() {
     $('passkeyInvite').classList.toggle('hidden', !passkeysSupported || passkeys.length > 0);
     $('passkeyList').replaceChildren(
       ...passkeys.map((p) =>
-        credentialItem(p.name, usageDetail(p), 'Remove', () => removeCredential('passkey', p.id))
+        credentialItem(p.name, usageDetail(p), t('Remove'), t('Confirm remove'), () => removeCredential('passkey', p.id))
       )
     );
     $('tokenList').replaceChildren(
       ...(tokens.length
-        ? tokens.map((t) =>
-            credentialItem(t.name, `${t.hint} · ${usageDetail(t)}`, 'Revoke', () =>
-              removeCredential('token', t.id)
+        ? tokens.map((token) =>
+            credentialItem(
+              token.name,
+              `${token.hint} · ${usageDetail(token)}`,
+              t('Revoke'),
+              t('Confirm revoke'),
+              () =>
+              removeCredential('token', token.id)
             )
           )
-        : [el('li', { class: 'credential-empty', text: 'No tokens yet.' })])
+        : [el('li', { class: 'credential-empty', text: t('No tokens yet.') })])
     );
   } catch (err) {
     if (err.status === 401) {
       $('accountDialog').close();
       return sessionExpired(openAccount);
     }
-    toast(`Couldn't load account: ${err.message}`, 'error');
+    toast(t("Couldn't load account: {error}", { error: err.message }), 'error');
   }
 }
 
@@ -645,7 +655,7 @@ async function removeCredential(kind, id) {
   const path = kind === 'passkey' ? '/api/auth/passkeys/' : '/api/tokens/';
   try {
     await api(path + encodeURIComponent(id), { method: 'DELETE' });
-    toast(kind === 'passkey' ? 'Passkey removed' : 'Token revoked');
+    toast(kind === 'passkey' ? t('Passkey removed') : t('Token revoked'));
     await refreshAuth();
     await loadAccount();
   } catch (err) {
@@ -665,7 +675,7 @@ async function createToken(event) {
     $('tokenReveal').classList.remove('hidden');
     await loadAccount();
   } catch (err) {
-    toast(`Couldn't create token: ${err.message}`, 'error');
+    toast(t("Couldn't create token: {error}", { error: err.message }), 'error');
   }
 }
 
@@ -684,7 +694,7 @@ async function logout() {
   }
   $('accountDialog').close();
   await refreshAuth();
-  toast('Signed out');
+  toast(t('Signed out'));
 }
 
 // ---- Editor (publish / edit) --------------------------------------------------
@@ -703,9 +713,9 @@ function resetDropzone(editing) {
   $('fileInput').value = '';
   $('dropzone').removeAttribute('data-filled');
   $('dropzoneTitle').textContent = editing
-    ? 'Drop a new .html file to replace the content, or click to choose'
-    : 'Drop an .html file here, or click to choose';
-  $('dropzoneMeta').textContent = 'One HTML file, up to 20 MiB';
+    ? t('Drop a new .html file to replace the content, or click to choose')
+    : t('Drop an .html file here, or click to choose');
+  $('dropzoneMeta').textContent = t('One HTML file, up to 20 MiB');
 }
 
 async function pickFile(file) {
@@ -714,7 +724,7 @@ async function pickFile(file) {
   state.editor.fileName = file.name;
   $('dropzone').setAttribute('data-filled', '');
   $('dropzoneTitle').textContent = file.name;
-  $('dropzoneMeta').textContent = `${formatBytes(file.size)}. Click to choose a different file.`;
+  $('dropzoneMeta').textContent = t('{size}. Click to choose a different file.', { size: formatBytes(file.size) });
   showError($('editorError'), '');
 }
 
@@ -725,13 +735,13 @@ function openEditor(page = null) {
   state.editor.mode = editing ? 'edit' : 'create';
   state.editor.id = editing ? page.id : null;
 
-  $('editorTitle').textContent = editing ? 'Edit page' : 'Publish page';
-  $('editorSubmit').textContent = editing ? 'Save' : 'Publish';
+  $('editorTitle').textContent = editing ? t('Edit page') : t('Publish page');
+  $('editorSubmit').textContent = editing ? t('Save') : t('Publish');
   $('editorSubmit').disabled = false;
   $('titleInput').value = editing ? page.title || '' : '';
   $('idInput').value = editing ? page.id : '';
   $('idInput').disabled = editing;
-  $('idHint').textContent = editing ? "The path can't change after publishing" : 'Letters, numbers, - and _';
+  $('idHint').textContent = editing ? t("The path can't change after publishing") : t('Letters, numbers, - and _');
   $('descInput').value = editing ? page.description || '' : '';
   $('htmlInput').value = '';
   $('overwriteInput').checked = false;
@@ -746,13 +756,13 @@ function openEditor(page = null) {
 
 async function loadSource(id) {
   $('htmlInput').disabled = true;
-  $('htmlInput').placeholder = 'Loading source…';
+  $('htmlInput').placeholder = t('Loading source…');
   $('editorSubmit').disabled = true;
   try {
     const data = await api(`/api/pages/${encodeURIComponent(id)}`);
     if (state.editor.id === id) $('htmlInput').value = data.html ?? '';
   } catch (err) {
-    showError($('editorError'), `Couldn't load the source: ${err.message}`);
+    showError($('editorError'), t("Couldn't load the source: {error}", { error: err.message }));
   } finally {
     $('htmlInput').disabled = false;
     $('htmlInput').placeholder = '<!doctype html>\n<html>\n  …\n</html>';
@@ -767,14 +777,14 @@ async function submitEditor(event) {
   const html = tab === 'file' ? fileHtml : $('htmlInput').value;
 
   if (!html.trim()) {
-    showError($('editorError'), tab === 'file' ? 'Choose an HTML file first.' : 'Paste some HTML first.');
+    showError($('editorError'), tab === 'file' ? t('Choose an HTML file first.') : t('Paste some HTML first.'));
     return;
   }
 
   const submit = $('editorSubmit');
   const label = submit.textContent;
   submit.disabled = true;
-  submit.textContent = editing ? 'Saving…' : 'Publishing…';
+  submit.textContent = editing ? t('Saving…') : t('Publishing…');
   showError($('editorError'), '');
 
   try {
@@ -802,7 +812,7 @@ async function submitEditor(event) {
     state.selectedId = data.page.id;
     await loadPages({ quiet: true });
     $('pageIndex').querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
-    toast(editing ? `Saved /${data.page.id}` : `Published /${data.page.id}`);
+    toast(editing ? t('Saved /{id}', { id: data.page.id }) : t('Published /{id}', { id: data.page.id }));
   } catch (err) {
     if (err.status === 401) {
       $('editorDialog').close();
@@ -819,10 +829,10 @@ async function submitEditor(event) {
 
 function openCli() {
   const origin = location.origin;
-  $('cliConfigCode').textContent = `pages config --url ${origin} --token <cli-token>`;
+  $('cliConfigCode').textContent = `pages config --url ${origin} --token ${t('<cli-token>')}`;
   $('cliCurlCode').textContent = [
     `curl -X POST ${origin}/api/pages \\`,
-    '  -H "Authorization: Bearer <cli-token>" \\',
+    `  -H "Authorization: Bearer ${t('<cli-token>')}" \\`,
     '  -F "file=@./index.html" \\',
     '  -F "id=my-demo"',
   ].join('\n');
@@ -833,6 +843,7 @@ function openCli() {
 
 function bindEvents() {
   $('themeBtn').addEventListener('click', toggleTheme);
+  $('langBtn').addEventListener('click', switchLanguage);
   $('cliBtn').addEventListener('click', openCli);
   $('noticeCliBtn').addEventListener('click', openCli);
   $('publishBtn').addEventListener('click', () => openEditor());
@@ -887,8 +898,8 @@ function bindEvents() {
   });
 
   for (const snippet of document.querySelectorAll('.snippet')) {
-    snippet.title = 'Click to copy';
-    snippet.addEventListener('click', () => copyText(snippet.textContent, 'Copied'));
+    snippet.title = t('Click to copy');
+    snippet.addEventListener('click', () => copyText(snippet.textContent, t('Copied')));
   }
 
   $('passkeyLoginBtn').addEventListener('click', () => passkeyLogin());
@@ -896,7 +907,7 @@ function bindEvents() {
   $('addPasskeyBtn').addEventListener('click', addPasskey);
   $('tokenCreateForm').addEventListener('submit', createToken);
   $('tokenRevealCopy').addEventListener('click', () =>
-    copyText($('tokenRevealCode').textContent, 'Command copied')
+    copyText($('tokenRevealCode').textContent, t('Command copied'))
   );
   $('logoutBtn').addEventListener('click', logout);
 
@@ -918,6 +929,9 @@ function bindEvents() {
 }
 
 async function init() {
+  translateDocument();
+  // The button names the language it switches to.
+  $('langBtn').textContent = lang === 'zh' ? 'English' : '中文';
   $('siteName').textContent = location.host;
   $('pathPrefix').textContent = `${location.host}/`;
   document.title = location.host;
