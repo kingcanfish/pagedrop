@@ -16,7 +16,9 @@ export const locale = lang === 'zh' ? 'zh-CN' : 'en';
 const ZH = {
   // Masthead and list
   'Site actions': '站点操作',
-  'Switch between light and dark': '切换深色或浅色外观',
+  'Appearance: follow system': '外观：跟随系统',
+  'Appearance: light': '外观：浅色',
+  'Appearance: dark': '外观：深色',
   'Switch language': '切换语言',
   CLI: '命令行',
   'Sign in': '登录',

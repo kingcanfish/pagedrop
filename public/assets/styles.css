@@ -350,22 +350,16 @@ p code {
   width: 100%;
 }
 
+/* The theme button shows the current choice; no data-theme means "follow system". */
 .icon-sun,
-:root[data-theme="dark"] .icon-moon {
+.icon-moon,
+:root[data-theme] .icon-auto {
   display: none;
 }
 
-:root[data-theme="dark"] .icon-sun {
+:root[data-theme="light"] .icon-sun,
+:root[data-theme="dark"] .icon-moon {
   display: block;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .icon-moon {
-    display: none;
-  }
-  :root:not([data-theme="light"]) .icon-sun {
-    display: block;
-  }
 }
 
 /* ---- Inputs -------------------------------------------------------------- */

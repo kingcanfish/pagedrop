@@ -115,14 +115,34 @@ function showError(node, message) {
 
 // ---- Theme --------------------------------------------------------------------
 
-function toggleTheme() {
-  const root = document.documentElement;
-  const current =
-    root.dataset.theme ||
-    (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-  const next = current === 'dark' ? 'light' : 'dark';
-  root.dataset.theme = next;
-  localStorage.setItem(THEME_KEY, next);
+const THEME_LABELS = {
+  auto: 'Appearance: follow system',
+  light: 'Appearance: light',
+  dark: 'Appearance: dark',
+};
+
+function currentTheme() {
+  return document.documentElement.dataset.theme || 'auto';
+}
+
+function labelThemeButton() {
+  const label = t(THEME_LABELS[currentTheme()]);
+  $('themeBtn').setAttribute('aria-label', label);
+  $('themeBtn').title = label;
+  return label;
+}
+
+/** Step through follow system, light, dark. "auto" is stored as no choice at all. */
+function cycleTheme() {
+  const next = { auto: 'light', light: 'dark', dark: 'auto' }[currentTheme()];
+  if (next === 'auto') {
+    delete document.documentElement.dataset.theme;
+    localStorage.removeItem(THEME_KEY);
+  } else {
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem(THEME_KEY, next);
+  }
+  toast(labelThemeButton());
 }
 
 // ---- Index --------------------------------------------------------------------
@@ -842,7 +862,7 @@ function openCli() {
 // ---- Wiring -------------------------------------------------------------------
 
 function bindEvents() {
-  $('themeBtn').addEventListener('click', toggleTheme);
+  $('themeBtn').addEventListener('click', cycleTheme);
   $('langBtn').addEventListener('click', switchLanguage);
   $('cliBtn').addEventListener('click', openCli);
   $('noticeCliBtn').addEventListener('click', openCli);
@@ -932,6 +952,7 @@ async function init() {
   translateDocument();
   // The button names the language it switches to.
   $('langBtn').textContent = lang === 'zh' ? 'English' : '中文';
+  labelThemeButton();
   $('siteName').textContent = location.host;
   $('pathPrefix').textContent = `${location.host}/`;
   document.title = location.host;
