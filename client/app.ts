@@ -16,6 +16,7 @@ import { errorMessage, lang, locale, switchLanguage, t, translateDocument } from
 const THEME_KEY = 'pagedrop_theme';
 const COUNT_KEY = 'pagedrop_page_count';
 const PREVIEW_WIDTH = 1280;
+const PREVIEW_TIMEOUT = 5000;
 const wideScreen = window.matchMedia('(min-width: 961px)');
 const passkeysSupported = Boolean(window.PublicKeyCredential && navigator.credentials);
 
@@ -458,10 +459,26 @@ function renderPlaceholders(): void {
 // ---- Preview pane -------------------------------------------------------------
 
 let previewedKey = '';
+let revealTimer: number | undefined;
+
+/** Load a page behind the placeholder; a slow one is shown as far as it got. */
+function loadPreview(url: string): void {
+  clearTimeout(revealTimer);
+  $('previewFrame').setAttribute('aria-busy', 'true');
+  $('previewIframe').src = url;
+  revealTimer = window.setTimeout(revealPreview, PREVIEW_TIMEOUT);
+}
+
+function revealPreview(): void {
+  clearTimeout(revealTimer);
+  $('previewFrame').setAttribute('aria-busy', 'false');
+}
 
 function renderPreview(page: PageRecord | null): void {
   if (!page) {
     previewedKey = '';
+    clearTimeout(revealTimer);
+    $('previewFrame').setAttribute('aria-busy', 'true');
     $('previewIframe').removeAttribute('src');
     return;
   }
@@ -487,7 +504,7 @@ function renderPreview(page: PageRecord | null): void {
   const key = `${page.id}@${page.updated_at}`;
   if (key !== previewedKey && wideScreen.matches) {
     previewedKey = key;
-    $('previewIframe').src = url;
+    loadPreview(url);
   }
   fitPreview();
 }
@@ -1053,6 +1070,9 @@ function bindEvents(): void {
     if (row && !(e.target as Element).closest('a, button')) preview(row);
   });
 
+  $('previewIframe').addEventListener('load', () => {
+    if (previewedKey) revealPreview(); // ignore the blank document of an empty frame
+  });
   new ResizeObserver(fitPreview).observe($('previewFrame'));
   wideScreen.addEventListener('change', () => {
     previewedKey = '';

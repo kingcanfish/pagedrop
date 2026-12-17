@@ -672,16 +672,45 @@ p code {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  background: #ffffff;
+  background: var(--card);
 }
 
+/* Pages without a background of their own expect a white canvas, so the white
+   belongs to the iframe and stays hidden until the page is ready to show. */
 .preview-frame iframe {
   position: absolute;
   top: 0;
   left: 0;
   width: 1280px;
   border: 0;
+  background: #ffffff;
   transform-origin: 0 0;
+  transition: opacity 0.25s ease-out;
+}
+
+.preview-frame[aria-busy="true"] iframe {
+  opacity: 0;
+  transition: none;
+}
+
+/* A page outline while loading. The delay keeps it from flickering on fast loads. */
+.preview-frame[aria-busy="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 32px;
+  background: linear-gradient(var(--muted), var(--muted)) 0 0 / 46% 24px no-repeat,
+    linear-gradient(var(--muted), var(--muted)) 0 44px / 28% 12px no-repeat,
+    linear-gradient(var(--muted), var(--muted)) 0 88px / 100% 140px no-repeat,
+    linear-gradient(var(--muted), var(--muted)) 0 252px / 92% 12px no-repeat,
+    linear-gradient(var(--muted), var(--muted)) 0 276px / 84% 12px no-repeat,
+    linear-gradient(var(--muted), var(--muted)) 0 300px / 60% 12px no-repeat;
+  animation: placeholder-in 0.2s 0.15s ease-out backwards, pulse 2s 0.35s ease-in-out infinite;
+}
+
+@keyframes placeholder-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .preview-meta {
@@ -1207,8 +1236,12 @@ p code {
 @media (prefers-reduced-motion: reduce) {
   .toast,
   .dialog[open],
-  .row-placeholder {
+  .row-placeholder,
+  .preview-frame[aria-busy="true"]::before {
     animation: none;
+  }
+  .preview-frame iframe {
+    transition: none;
   }
 }
 
