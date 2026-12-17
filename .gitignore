@@ -6,3 +6,4 @@ public/assets/app.js
 wrangler.prod.jsonc
 .DS_Store
 *.log
+docs/
