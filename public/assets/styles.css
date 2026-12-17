@@ -1,7 +1,7 @@
 /*
  * Visual language follows shadcn/ui (neutral theme): one grey scale, a single
  * near-black primary, hairline borders, small radii, and focus rings instead of
- * heavy outlines. There is no build step, so the tokens are plain CSS variables.
+ * heavy outlines. The styles have no build step, so the tokens are plain CSS variables.
  */
 :root {
   color-scheme: light;

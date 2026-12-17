@@ -2,6 +2,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "pagedrop",
   "main": "src/index.ts",
+  // Bundles the admin UI (client/*.ts) before every dev and deploy.
+  "build": { "command": "npm run build", "watch_dir": "client" },
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./public",

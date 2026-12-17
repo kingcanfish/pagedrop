@@ -4,17 +4,23 @@
   "description": "Self-hosted home for single-file HTML pages on Cloudflare Workers + D1 + KV. Passkey sign-in, web UI and CLI.",
   "type": "module",
   "bin": {
-    "pagedrop": "./bin/pages.mjs",
-    "pages": "./bin/pages.mjs"
+    "pagedrop": "./bin/pages.ts",
+    "pages": "./bin/pages.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
   },
   "scripts": {
+    "build": "esbuild client/app.ts --bundle --format=esm --target=es2022 --charset=utf8 --outfile=public/assets/app.js",
     "dev": "wrangler dev --port 8788",
     "deploy": "wrangler deploy",
     "deploy:prod": "wrangler deploy -c wrangler.prod.jsonc",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc -p . && tsc -p client && tsc -p bin"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250401.0",
+    "@types/node": "^22.20.8",
+    "esbuild": "0.28.2",
     "typescript": "^5.8.2",
     "wrangler": "^4.14.0"
   },

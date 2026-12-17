@@ -1,7 +1,6 @@
+import type { AuthMethod } from './api';
 import type { Env } from './env';
 import { errorJson } from './response';
-
-export type AuthMethod = 'admin_token' | 'api_token' | 'session';
 
 export interface AuthResult {
   method: AuthMethod;

@@ -1,4 +1,12 @@
 import { requireAdmin } from '../lib/auth';
+import type {
+  PageListResponse,
+  PageRecord,
+  PageResponse,
+  PageWithUrl,
+  PageWriteRequest,
+  PageWriteResponse,
+} from '../lib/api';
 import type { Env } from '../lib/env';
 import {
   MAX_HTML_BYTES,
@@ -9,24 +17,14 @@ import {
   sanitizeDescription,
   utf8ByteLength,
   validatePageId,
-  type PageRecord,
 } from '../lib/pages';
 import { errorJson, json } from '../lib/response';
 
 type Ctx = { request: Request; env: Env; ctx: ExecutionContext };
 
-interface CreatePayload {
-  id?: string;
-  title?: string;
-  description?: string;
-  html?: string;
-  overwrite?: boolean;
-  filename?: string;
-}
-
 async function parseCreatePayload(
   request: Request
-): Promise<{ ok: true; data: CreatePayload } | { ok: false; response: Response }> {
+): Promise<{ ok: true; data: PageWriteRequest } | { ok: false; response: Response }> {
   const contentType = (request.headers.get('Content-Type') ?? '').toLowerCase();
 
   if (contentType.includes('multipart/form-data')) {
@@ -139,7 +137,7 @@ export async function listPages({ request, env }: Ctx): Promise<Response> {
     url: buildPageUrl(request, row.id),
   }));
 
-  return json({
+  return json<PageListResponse>({
     pages,
     total: pages.length,
   });
@@ -213,7 +211,7 @@ export async function createPage({ request, env, ctx }: Ctx): Promise<Response> 
     .bind(id, title, description, size, createdAt, now)
     .run();
 
-  const page: PageRecord & { url: string } = {
+  const page: PageWithUrl = {
     id,
     title,
     description,
@@ -223,7 +221,7 @@ export async function createPage({ request, env, ctx }: Ctx): Promise<Response> 
     url: buildPageUrl(request, id),
   };
 
-  return json(
+  return json<PageWriteResponse>(
     {
       page,
       url: page.url,
@@ -251,7 +249,7 @@ export async function getPage({ request, env }: Ctx, id: string): Promise<Respon
 
   const html = (await env.PAGES_KV.get(kvKey(check.id), 'text')) ?? '';
 
-  return json({
+  return json<PageResponse>({
     page: {
       ...record,
       url: buildPageUrl(request, record.id),
@@ -354,7 +352,7 @@ export async function updatePage({ request, env, ctx }: Ctx, id: string): Promis
     .bind(resolvedTitle, resolvedDescription, size, now, existing.id)
     .run();
 
-  const updated: PageRecord & { url: string } = {
+  const updated: PageWithUrl = {
     id: existing.id,
     title: resolvedTitle,
     description: resolvedDescription,
@@ -364,7 +362,7 @@ export async function updatePage({ request, env, ctx }: Ctx, id: string): Promis
     url: buildPageUrl(request, existing.id),
   };
 
-  return json({
+  return json<PageWriteResponse>({
     page: updated,
     url: updated.url,
   });

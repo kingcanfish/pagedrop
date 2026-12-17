@@ -2,9 +2,13 @@
 // and every t() call carry English text, and ZH maps that text to Chinese.
 // The language follows the browser unless the visitor picked one explicitly.
 
+import type { ApiErrorBody } from '../src/lib/api';
+
+type Lang = 'zh' | 'en';
+
 const LANG_KEY = 'pagedrop_lang';
 
-function detect() {
+function detect(): Lang {
   const saved = localStorage.getItem(LANG_KEY);
   if (saved === 'zh' || saved === 'en') return saved;
   return /^zh\b/i.test(navigator.language || '') ? 'zh' : 'en';
@@ -13,7 +17,7 @@ function detect() {
 export const lang = detect();
 export const locale = lang === 'zh' ? 'zh-CN' : 'en';
 
-const ZH = {
+const ZH: Record<string, string> = {
   // Masthead and list
   'Site actions': '站点操作',
   'Appearance: follow system': '外观：跟随系统',
@@ -149,7 +153,7 @@ const ZH = {
 };
 
 // The API answers in English; errors are translated by their stable code.
-const ZH_ERRORS = {
+const ZH_ERRORS: Record<string, string> = {
   UNAUTHORIZED: '未登录或凭证无效，请先登录',
   FORBIDDEN: '此操作需要在网页端登录后进行，命令行令牌无权执行',
   INVALID_TOKEN: '管理密钥不正确',
@@ -172,29 +176,29 @@ const ZH_ERRORS = {
 };
 
 /** Translate English source text, filling {name} placeholders from vars. */
-export function t(text, vars) {
+export function t(text: string, vars?: Record<string, string | number>): string {
   const template = (lang === 'zh' && ZH[text]) || text;
-  return vars ? template.replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? '')) : template;
+  return vars ? template.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? '')) : template;
 }
 
 /** The message to show for a failed API response body. */
-export function errorMessage(body) {
-  return (lang === 'zh' && ZH_ERRORS[body?.code]) || body?.error || '';
+export function errorMessage(body: ApiErrorBody): string {
+  return (lang === 'zh' && ZH_ERRORS[body.code ?? '']) || body.error || '';
 }
 
 /** Save the other language and reload, so every string is rendered afresh. */
-export function switchLanguage() {
+export function switchLanguage(): void {
   localStorage.setItem(LANG_KEY, lang === 'zh' ? 'en' : 'zh');
   location.reload();
 }
 
-const normalize = (value) => value.replace(/\s+/g, ' ').trim();
+const normalize = (value: string) => value.replace(/\s+/g, ' ').trim();
 
 /**
  * Translate the static markup in place. Text is matched three ways: whole
  * elements that mix text with <code>, single text nodes, and a few attributes.
  */
-export function translateDocument() {
+export function translateDocument(): void {
   if (lang === 'zh') {
     for (const node of document.querySelectorAll('body *:not(script, style, svg, svg *, pre, pre *)')) {
       const children = [...node.children];
@@ -204,8 +208,9 @@ export function translateDocument() {
         continue;
       }
       for (const child of node.childNodes) {
-        const key = child.nodeType === Node.TEXT_NODE ? normalize(child.nodeValue) : '';
-        if (key && ZH[key]) child.nodeValue = child.nodeValue.replace(child.nodeValue.trim(), ZH[key]);
+        const text = child.nodeType === Node.TEXT_NODE ? (child.nodeValue ?? '') : '';
+        const key = normalize(text);
+        if (key && ZH[key]) child.nodeValue = text.replace(text.trim(), ZH[key]);
       }
       for (const attr of ['placeholder', 'aria-label', 'title']) {
         const value = node.getAttribute(attr);

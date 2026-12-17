@@ -1,12 +1,3 @@
-export interface PageRecord {
-  id: string;
-  title: string;
-  description: string;
-  size: number;
-  created_at: string;
-  updated_at: string;
-}
-
 export const MAX_HTML_BYTES = 20 * 1024 * 1024; // 20 MiB (KV limit is 25 MiB)
 
 export const RESERVED_IDS = new Set([

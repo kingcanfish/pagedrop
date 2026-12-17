@@ -1,4 +1,17 @@
-import { errorMessage, lang, locale, switchLanguage, t, translateDocument } from './i18n.js';
+import type {
+  ApiErrorBody,
+  AuthStatus,
+  CredentialInfo,
+  PageListResponse,
+  PageRecord,
+  PageResponse,
+  PageWriteRequest,
+  PageWriteResponse,
+  PasskeyListResponse,
+  TokenCreateResponse,
+  TokenListResponse,
+} from '../src/lib/api';
+import { errorMessage, lang, locale, switchLanguage, t, translateDocument } from './i18n';
 
 const THEME_KEY = 'pagedrop_theme';
 const COUNT_KEY = 'pagedrop_page_count';
@@ -6,63 +19,180 @@ const PREVIEW_WIDTH = 1280;
 const wideScreen = window.matchMedia('(min-width: 961px)');
 const passkeysSupported = Boolean(window.PublicKeyCredential && navigator.credentials);
 
-const $ = (id) => document.getElementById(id);
+/** Elements index.html provides, so a mistyped id or wrong element type fails typecheck. */
+interface Elements {
+  accountBtn: HTMLButtonElement;
+  accountDialog: HTMLDialogElement;
+  addPasskeyBtn: HTMLButtonElement;
+  cliBtn: HTMLButtonElement;
+  cliConfigCode: HTMLElement;
+  cliCurlCode: HTMLElement;
+  cliDialog: HTMLDialogElement;
+  codePanel: HTMLElement;
+  descInput: HTMLInputElement;
+  dropzone: HTMLButtonElement;
+  dropzoneMeta: HTMLElement;
+  dropzoneTitle: HTMLElement;
+  editorDialog: HTMLDialogElement;
+  editorError: HTMLElement;
+  editorForm: HTMLFormElement;
+  editorSubmit: HTMLButtonElement;
+  editorTitle: HTMLElement;
+  fileInput: HTMLInputElement;
+  filePanel: HTMLElement;
+  htmlInput: HTMLTextAreaElement;
+  idHint: HTMLElement;
+  idInput: HTMLInputElement;
+  langBtn: HTMLButtonElement;
+  loginDialog: HTMLDialogElement;
+  loginError: HTMLElement;
+  loginPasskey: HTMLElement;
+  loginSetup: HTMLElement;
+  logoutBtn: HTMLButtonElement;
+  notice: HTMLElement;
+  noticeActions: HTMLElement;
+  noticeCliBtn: HTMLButtonElement;
+  noticePublishBtn: HTMLButtonElement;
+  noticeText: HTMLElement;
+  noticeTitle: HTMLElement;
+  overwriteInput: HTMLInputElement;
+  overwriteRow: HTMLElement;
+  pageIndex: HTMLElement;
+  passkeyInvite: HTMLElement;
+  passkeyList: HTMLElement;
+  passkeyLoginBtn: HTMLButtonElement;
+  passkeyUnsupported: HTMLElement;
+  pathPrefix: HTMLElement;
+  previewActions: HTMLElement;
+  previewFrame: HTMLElement;
+  previewIframe: HTMLIFrameElement;
+  previewMeta: HTMLElement;
+  previewPath: HTMLAnchorElement;
+  publishBtn: HTMLButtonElement;
+  searchInput: HTMLInputElement;
+  siteCount: HTMLElement;
+  siteName: HTMLElement;
+  tabCode: HTMLButtonElement;
+  tabFile: HTMLButtonElement;
+  themeBtn: HTMLButtonElement;
+  titleInput: HTMLInputElement;
+  toasts: HTMLElement;
+  tokenCreateForm: HTMLFormElement;
+  tokenForm: HTMLFormElement;
+  tokenInput: HTMLInputElement;
+  tokenLead: HTMLElement;
+  tokenList: HTMLElement;
+  tokenLogin: HTMLDetailsElement;
+  tokenNameInput: HTMLInputElement;
+  tokenReveal: HTMLElement;
+  tokenRevealCode: HTMLElement;
+  tokenRevealCopy: HTMLButtonElement;
+  tokenSubmit: HTMLButtonElement;
+  workspace: HTMLElement;
+}
 
-const state = {
+const $ = <K extends keyof Elements>(id: K) => document.getElementById(id) as Elements[K];
+
+type Sort = 'updated_desc' | 'created_desc' | 'title_asc' | 'size_desc';
+type EditorTab = 'file' | 'code';
+
+interface State {
+  pages: PageRecord[];
+  loaded: boolean;
+  search: string;
+  sort: Sort;
+  selectedId: string | null;
+  auth: AuthStatus;
+  afterLogin: (() => void) | null;
+  editor: {
+    mode: 'create' | 'edit';
+    id: string | null;
+    tab: EditorTab;
+    fileHtml: string;
+    fileName: string;
+  };
+}
+
+const state: State = {
   pages: [],
   loaded: false,
   search: '',
   sort: 'updated_desc',
   selectedId: null,
-  auth: { authenticated: false, passkeys: 0, adminTokenConfigured: true },
+  auth: { authenticated: false, method: null, passkeys: 0, adminTokenConfigured: true },
   afterLogin: null,
   editor: { mode: 'create', id: null, tab: 'file', fileHtml: '', fileName: '' },
 };
 
 // ---- Small helpers ------------------------------------------------------------
 
-async function api(path, { method = 'GET', body } = {}) {
+class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string
+  ) {
+    super(message);
+  }
+}
+
+const isUnauthorized = (err: unknown) => err instanceof ApiError && err.status === 401;
+const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** Call the JSON API. T is the success body, as declared in src/lib/api.ts. */
+async function api<T = unknown>(
+  path: string,
+  { method = 'GET', body }: { method?: string; body?: unknown } = {}
+): Promise<T> {
   const res = await fetch(path, {
     method,
     headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
-  let data = {};
+  let data: unknown = {};
   try {
     data = await res.json();
   } catch {
     /* non-JSON error body */
   }
   if (!res.ok) {
-    const err = new Error(errorMessage(data) || t('Request failed ({status})', { status: res.status }));
-    err.status = res.status;
-    err.code = data.code;
-    throw err;
+    const error = (data ?? {}) as ApiErrorBody;
+    const message = errorMessage(error) || t('Request failed ({status})', { status: res.status });
+    throw new ApiError(message, res.status, error.code);
   }
-  return data;
+  return data as T;
 }
 
-function el(tag, props = {}, children = []) {
+type Child = Node | string | null;
+type Props = Record<string, string | boolean | null | undefined | (() => void)>;
+
+/** Create an element: "class" and "text" are shorthands, "on…" adds a listener. */
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: Props = {},
+  children: Child[] = []
+): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(props)) {
-    if (key === 'class') node.className = value;
-    else if (key === 'text') node.textContent = value;
-    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
-    else if (value !== false && value != null) node.setAttribute(key, value === true ? '' : value);
+    if (value === false || value == null) continue;
+    if (typeof value === 'function') node.addEventListener(key.slice(2), value);
+    else if (key === 'class') node.className = String(value);
+    else if (key === 'text') node.textContent = String(value);
+    else node.setAttribute(key, value === true ? '' : value);
   }
-  for (const child of [].concat(children)) {
+  for (const child of children) {
     if (child) node.append(child);
   }
   return node;
 }
 
-function toast(message, kind = 'info') {
+function toast(message: string, kind: 'info' | 'error' = 'info'): void {
   const node = el('div', { class: 'toast', 'data-kind': kind, text: message });
   $('toasts').append(node);
   setTimeout(() => node.remove(), kind === 'error' ? 5000 : 3000);
 }
 
-async function copyText(text, message = t('Copied')) {
+async function copyText(text: string, message = t('Copied')): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -76,11 +206,11 @@ async function copyText(text, message = t('Copied')) {
   toast(message);
 }
 
-function pageUrl(id) {
+function pageUrl(id: string): string {
   return `${location.origin}/${encodeURIComponent(id)}`;
 }
 
-function formatBytes(bytes) {
+function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 1024) return `${bytes || 0} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
@@ -88,11 +218,11 @@ function formatBytes(bytes) {
 
 const relativeTime = new Intl.RelativeTimeFormat(locale, { numeric: 'always' });
 
-function countLabel(count) {
+function countLabel(count: number): string {
   return t(count === 1 ? '{count} page' : '{count} pages', { count });
 }
 
-function formatRelative(iso) {
+function formatRelative(iso: string): string {
   const ts = Date.parse(iso);
   if (!Number.isFinite(ts)) return '';
   const seconds = Math.round((Date.now() - ts) / 1000);
@@ -103,29 +233,32 @@ function formatRelative(iso) {
   return new Date(ts).toLocaleDateString(locale);
 }
 
-function formatExact(iso) {
+function formatExact(iso: string): string {
   const ts = Date.parse(iso);
   return Number.isFinite(ts) ? new Date(ts).toLocaleString(locale) : '';
 }
 
-function showError(node, message) {
-  node.textContent = message || '';
+function showError(node: HTMLElement, message: string): void {
+  node.textContent = message;
   node.classList.toggle('hidden', !message);
 }
 
 // ---- Theme --------------------------------------------------------------------
 
-const THEME_LABELS = {
+type Theme = 'auto' | 'light' | 'dark';
+
+const THEME_LABELS: Record<Theme, string> = {
   auto: 'Appearance: follow system',
   light: 'Appearance: light',
   dark: 'Appearance: dark',
 };
 
-function currentTheme() {
-  return document.documentElement.dataset.theme || 'auto';
+function currentTheme(): Theme {
+  const { theme } = document.documentElement.dataset;
+  return theme === 'light' || theme === 'dark' ? theme : 'auto';
 }
 
-function labelThemeButton() {
+function labelThemeButton(): string {
   const label = t(THEME_LABELS[currentTheme()]);
   $('themeBtn').setAttribute('aria-label', label);
   $('themeBtn').title = label;
@@ -133,8 +266,10 @@ function labelThemeButton() {
 }
 
 /** Step through follow system, light, dark. "auto" is stored as no choice at all. */
-function cycleTheme() {
-  const next = { auto: 'light', light: 'dark', dark: 'auto' }[currentTheme()];
+const NEXT_THEME: Record<Theme, Theme> = { auto: 'light', light: 'dark', dark: 'auto' };
+
+function cycleTheme(): void {
+  const next = NEXT_THEME[currentTheme()];
   if (next === 'auto') {
     delete document.documentElement.dataset.theme;
     localStorage.removeItem(THEME_KEY);
@@ -147,7 +282,7 @@ function cycleTheme() {
 
 // ---- Index --------------------------------------------------------------------
 
-function visiblePages() {
+function visiblePages(): PageRecord[] {
   const q = state.search.trim().toLowerCase();
   const list = q
     ? state.pages.filter((p) =>
@@ -155,7 +290,7 @@ function visiblePages() {
       )
     : [...state.pages];
 
-  const by = {
+  const by: Record<Sort, (a: PageRecord, b: PageRecord) => number> = {
     updated_desc: (a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at),
     created_desc: (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at),
     title_asc: (a, b) => a.title.localeCompare(b.title, locale),
@@ -164,9 +299,9 @@ function visiblePages() {
   return list.sort(by[state.sort]);
 }
 
-function pageActions(page) {
+function pageActions(page: PageRecord): HTMLElement[] {
   const url = pageUrl(page.id);
-  const actions = [
+  const actions: HTMLElement[] = [
     el('button', {
       type: 'button',
       class: 'btn btn-quiet btn-small',
@@ -196,8 +331,8 @@ function pageActions(page) {
 }
 
 /** A destructive button that asks for a second click instead of a browser dialog. */
-function confirmButton(label, confirmLabel, action) {
-  let timer;
+function confirmButton(label: string, confirmLabel: string, action: () => void): HTMLButtonElement {
+  let timer: number | undefined;
   const button = el('button', { type: 'button', class: 'btn btn-quiet btn-danger btn-small', text: label });
   const disarm = () => {
     clearTimeout(timer);
@@ -212,13 +347,13 @@ function confirmButton(label, confirmLabel, action) {
     }
     button.setAttribute('data-armed', '');
     button.textContent = confirmLabel;
-    timer = setTimeout(disarm, 4000);
+    timer = window.setTimeout(disarm, 4000);
   });
   button.addEventListener('blur', disarm);
   return button;
 }
 
-function renderIndex() {
+function renderIndex(): void {
   const list = $('pageIndex');
   const items = visiblePages();
   list.replaceChildren();
@@ -288,10 +423,10 @@ function renderIndex() {
   renderPreview(state.pages.find((p) => p.id === state.selectedId) || null);
 }
 
-function selectPage(id) {
+function selectPage(id: string): void {
   if (state.selectedId === id) return;
   state.selectedId = id;
-  for (const row of $('pageIndex').children) {
+  for (const row of $('pageIndex').querySelectorAll<HTMLElement>('.row')) {
     if (row.dataset.id === id) row.setAttribute('aria-current', 'true');
     else row.removeAttribute('aria-current');
   }
@@ -303,7 +438,7 @@ function selectPage(id) {
  * so the layout that appears first is the one that stays: an empty site goes
  * straight to its empty state, and a first visit shows nothing until it knows.
  */
-function renderPlaceholders() {
+function renderPlaceholders(): void {
   const known = localStorage.getItem(COUNT_KEY);
   if (known === '0') {
     state.loaded = true;
@@ -324,7 +459,7 @@ function renderPlaceholders() {
 
 let previewedKey = '';
 
-function renderPreview(page) {
+function renderPreview(page: PageRecord | null): void {
   if (!page) {
     previewedKey = '';
     $('previewIframe').removeAttribute('src');
@@ -336,14 +471,14 @@ function renderPreview(page) {
   $('previewPath').href = url;
   $('previewActions').replaceChildren(...pageActions(page));
 
-  const meta = [
-    page.description ? [t('Note'), page.description, true] : null,
-    [t('Size'), formatBytes(page.size)],
-    [t('Updated'), formatExact(page.updated_at)],
-    [t('Created'), formatExact(page.created_at)],
-  ].filter(Boolean);
+  const meta: { term: string; value: string; wide?: boolean }[] = [
+    { term: t('Size'), value: formatBytes(page.size) },
+    { term: t('Updated'), value: formatExact(page.updated_at) },
+    { term: t('Created'), value: formatExact(page.created_at) },
+  ];
+  if (page.description) meta.unshift({ term: t('Note'), value: page.description, wide: true });
   $('previewMeta').replaceChildren(
-    ...meta.map(([term, value, wide]) =>
+    ...meta.map(({ term, value, wide }) =>
       el('div', { class: wide ? 'meta-wide' : '' }, [el('dt', { text: term }), el('dd', { text: value })])
     )
   );
@@ -358,7 +493,7 @@ function renderPreview(page) {
 }
 
 /** Render the page at desktop width, then scale it down to fit the pane. */
-function fitPreview() {
+function fitPreview(): void {
   const frame = $('previewFrame');
   const scale = frame.clientWidth / PREVIEW_WIDTH;
   if (!scale) return;
@@ -369,10 +504,10 @@ function fitPreview() {
 
 // ---- Data ---------------------------------------------------------------------
 
-async function loadPages({ quiet = false } = {}) {
+async function loadPages({ quiet = false } = {}): Promise<void> {
   if (!quiet) renderPlaceholders();
   try {
-    const data = await api('/api/pages');
+    const data = await api<PageListResponse>('/api/pages');
     state.pages = Array.isArray(data.pages) ? data.pages : [];
     state.loaded = true;
     localStorage.setItem(COUNT_KEY, String(state.pages.length));
@@ -381,30 +516,30 @@ async function loadPages({ quiet = false } = {}) {
   } catch (err) {
     $('pageIndex').replaceChildren();
     $('workspace').setAttribute('data-pending', '');
-    toast(t("Couldn't load pages: {error}", { error: err.message }), 'error');
+    toast(t("Couldn't load pages: {error}", { error: messageOf(err) }), 'error');
   }
 }
 
-async function deletePage(page) {
+async function deletePage(page: PageRecord): Promise<void> {
   try {
     await api(`/api/pages/${encodeURIComponent(page.id)}`, { method: 'DELETE' });
     toast(t('Deleted /{id}', { id: page.id }));
     await loadPages({ quiet: true });
   } catch (err) {
-    if (err.status === 401) return sessionExpired(() => deletePage(page));
-    toast(t("Couldn't delete: {error}", { error: err.message }), 'error');
+    if (isUnauthorized(err)) return sessionExpired(() => deletePage(page));
+    toast(t("Couldn't delete: {error}", { error: messageOf(err) }), 'error');
   }
 }
 
 // ---- Sign-in ------------------------------------------------------------------
 
-function canUsePasskey() {
+function canUsePasskey(): boolean {
   return passkeysSupported && state.auth.passkeys > 0;
 }
 
-async function refreshAuth() {
+async function refreshAuth(): Promise<void> {
   try {
-    state.auth = await api('/api/auth/status');
+    state.auth = await api<AuthStatus>('/api/auth/status');
   } catch {
     /* keep the previous state; the next action will surface the error */
   }
@@ -412,22 +547,22 @@ async function refreshAuth() {
   if (state.loaded) renderIndex();
 }
 
-function requireLogin(then) {
+function requireLogin(then: () => void): void {
   if (state.auth.authenticated) return then();
   state.afterLogin = then;
   startLogin();
 }
 
-function sessionExpired(retry) {
+function sessionExpired(retry: (() => void) | null = null): void {
   state.auth.authenticated = false;
   $('accountBtn').textContent = t('Sign in');
   renderIndex();
   toast(t('Your session expired. Sign in again.'), 'error');
-  state.afterLogin = retry || null;
+  state.afterLogin = retry;
   startLogin();
 }
 
-async function startLogin() {
+async function startLogin(): Promise<void> {
   // With a passkey on file, one click goes straight to the system prompt.
   if (canUsePasskey()) {
     const ok = await passkeyLogin({ silent: true });
@@ -436,7 +571,7 @@ async function startLogin() {
   openLoginDialog();
 }
 
-function openLoginDialog(errorMessage = '') {
+function openLoginDialog(message = ''): void {
   const passkey = canUsePasskey();
   const tokenReady = state.auth.adminTokenConfigured;
   $('loginPasskey').classList.toggle('hidden', !passkey);
@@ -446,12 +581,12 @@ function openLoginDialog(errorMessage = '') {
   $('tokenLogin').open = !passkey;
   $('tokenLead').classList.toggle('hidden', passkey);
   $('tokenInput').value = '';
-  showError($('loginError'), errorMessage);
+  showError($('loginError'), message);
   if (!$('loginDialog').open) $('loginDialog').showModal();
   if (!passkey && tokenReady) $('tokenInput').focus();
 }
 
-async function finishLogin(method) {
+async function finishLogin(method: 'token' | 'passkey'): Promise<void> {
   await refreshAuth();
   $('loginDialog').close();
   const pending = state.afterLogin;
@@ -468,7 +603,7 @@ async function finishLogin(method) {
   }
 }
 
-async function tokenLogin(event) {
+async function tokenLogin(event: SubmitEvent): Promise<void> {
   event.preventDefault();
   const token = $('tokenInput').value.trim();
   if (!token) return;
@@ -478,7 +613,7 @@ async function tokenLogin(event) {
     await api('/api/auth/login', { method: 'POST', body: { token } });
     await finishLogin('token');
   } catch (err) {
-    showError($('loginError'), err.message);
+    showError($('loginError'), messageOf(err));
   } finally {
     $('tokenSubmit').disabled = false;
   }
@@ -486,37 +621,44 @@ async function tokenLogin(event) {
 
 // ---- Passkeys (WebAuthn) ------------------------------------------------------
 
-function toBuffer(base64url) {
+function toBuffer(base64url: string): Uint8Array<ArrayBuffer> {
   const b64 = base64url.replace(/-/g, '+').replace(/_/g, '/');
   const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
 
-function toBase64Url(buffer) {
+function toBase64Url(buffer: ArrayBuffer): string {
   let bin = '';
   for (const byte of new Uint8Array(buffer)) bin += String.fromCharCode(byte);
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function passkeyErrorMessage(err) {
-  if (err?.name === 'NotAllowedError') return '';
-  if (err?.name === 'InvalidStateError') return t('This device already has a passkey for this site');
-  if (err?.name === 'SecurityError') return t('Passkeys need HTTPS or localhost');
-  return err?.message || t('Passkey verification failed');
+/** DOMExceptions from the browser are named; an empty result means the user cancelled. */
+function passkeyErrorMessage(err: unknown): string {
+  const name = err instanceof Error ? err.name : '';
+  if (name === 'NotAllowedError') return '';
+  if (name === 'InvalidStateError') return t('This device already has a passkey for this site');
+  if (name === 'SecurityError') return t('Passkeys need HTTPS or localhost');
+  return messageOf(err) || t('Passkey verification failed');
 }
 
-async function passkeyLogin({ silent = false } = {}) {
+const toDescriptors = (list: PublicKeyCredentialDescriptorJSON[] = []) =>
+  list.map((c) => ({ ...c, id: toBuffer(c.id) }) as PublicKeyCredentialDescriptor);
+
+async function passkeyLogin({ silent = false } = {}): Promise<boolean> {
   $('passkeyLoginBtn').disabled = true;
   try {
-    const options = await api('/api/auth/passkey/login/options', { method: 'POST' });
-    const credential = await navigator.credentials.get({
+    const options = await api<PublicKeyCredentialRequestOptionsJSON>('/api/auth/passkey/login/options', {
+      method: 'POST',
+    });
+    const credential = (await navigator.credentials.get({
       publicKey: {
         ...options,
         challenge: toBuffer(options.challenge),
-        allowCredentials: (options.allowCredentials || []).map((c) => ({ ...c, id: toBuffer(c.id) })),
-      },
-    });
-    const r = credential.response;
+        allowCredentials: toDescriptors(options.allowCredentials),
+      } as PublicKeyCredentialRequestOptions,
+    })) as PublicKeyCredential;
+    const r = credential.response as AuthenticatorAssertionResponse;
     await api('/api/auth/passkey/login/verify', {
       method: 'POST',
       body: {
@@ -550,7 +692,7 @@ async function passkeyLogin({ silent = false } = {}) {
   }
 }
 
-function deviceName() {
+function deviceName(): string {
   const ua = navigator.userAgent;
   const device = /iPhone/.test(ua)
     ? 'iPhone'
@@ -577,19 +719,21 @@ function deviceName() {
   return browser ? t('{browser} on {device}', { browser, device }) : device;
 }
 
-async function addPasskey() {
+async function addPasskey(): Promise<void> {
   $('addPasskeyBtn').disabled = true;
   try {
-    const options = await api('/api/auth/passkey/register/options', { method: 'POST' });
-    const credential = await navigator.credentials.create({
+    const options = await api<PublicKeyCredentialCreationOptionsJSON>('/api/auth/passkey/register/options', {
+      method: 'POST',
+    });
+    const credential = (await navigator.credentials.create({
       publicKey: {
         ...options,
         challenge: toBuffer(options.challenge),
         user: { ...options.user, id: toBuffer(options.user.id) },
-        excludeCredentials: (options.excludeCredentials || []).map((c) => ({ ...c, id: toBuffer(c.id) })),
-      },
-    });
-    const r = credential.response;
+        excludeCredentials: toDescriptors(options.excludeCredentials),
+      } as PublicKeyCredentialCreationOptions,
+    })) as PublicKeyCredential;
+    const r = credential.response as AuthenticatorAttestationResponse;
     await api('/api/auth/passkey/register/verify', {
       method: 'POST',
       body: {
@@ -611,7 +755,7 @@ async function addPasskey() {
     await refreshAuth();
     await loadAccount();
   } catch (err) {
-    if (err.status === 401) return sessionExpired();
+    if (isUnauthorized(err)) return sessionExpired();
     const message = passkeyErrorMessage(err);
     if (message) toast(message, 'error');
   } finally {
@@ -621,26 +765,32 @@ async function addPasskey() {
 
 // ---- Account dialog -----------------------------------------------------------
 
-function credentialItem(name, detail, removeLabel, confirmLabel, onRemove) {
+function credentialItem(
+  name: string,
+  detail: string,
+  removeLabel: string,
+  confirmLabel: string,
+  onRemove: () => void
+): HTMLLIElement {
   return el('li', {}, [
     el('span', { class: 'credential-name' }, [name, el('span', { class: 'credential-detail', text: detail })]),
     confirmButton(removeLabel, confirmLabel, onRemove),
   ]);
 }
 
-function usageDetail(item) {
+function usageDetail(item: CredentialInfo): string {
   const used = item.last_used_at ? t('last used {when}', { when: formatRelative(item.last_used_at) })
     : t('never used');
   return t('Added {when}, {used}', { when: formatRelative(item.created_at), used });
 }
 
-async function loadAccount() {
+async function loadAccount(): Promise<void> {
   $('addPasskeyBtn').classList.toggle('hidden', !passkeysSupported);
   $('passkeyUnsupported').classList.toggle('hidden', passkeysSupported);
   try {
     const [{ passkeys }, { tokens }] = await Promise.all([
-      api('/api/auth/passkeys'),
-      api('/api/tokens'),
+      api<PasskeyListResponse>('/api/auth/passkeys'),
+      api<TokenListResponse>('/api/tokens'),
     ]);
     $('passkeyInvite').classList.toggle('hidden', !passkeysSupported || passkeys.length > 0);
     $('passkeyList').replaceChildren(
@@ -663,15 +813,15 @@ async function loadAccount() {
         : [el('li', { class: 'credential-empty', text: t('No tokens yet.') })])
     );
   } catch (err) {
-    if (err.status === 401) {
+    if (isUnauthorized(err)) {
       $('accountDialog').close();
       return sessionExpired(openAccount);
     }
-    toast(t("Couldn't load account: {error}", { error: err.message }), 'error');
+    toast(t("Couldn't load account: {error}", { error: messageOf(err) }), 'error');
   }
 }
 
-async function removeCredential(kind, id) {
+async function removeCredential(kind: 'passkey' | 'token', id: string): Promise<void> {
   const path = kind === 'passkey' ? '/api/auth/passkeys/' : '/api/tokens/';
   try {
     await api(path + encodeURIComponent(id), { method: 'DELETE' });
@@ -679,14 +829,14 @@ async function removeCredential(kind, id) {
     await refreshAuth();
     await loadAccount();
   } catch (err) {
-    toast(err.message, 'error');
+    toast(messageOf(err), 'error');
   }
 }
 
-async function createToken(event) {
+async function createToken(event: SubmitEvent): Promise<void> {
   event.preventDefault();
   try {
-    const { token } = await api('/api/tokens', {
+    const { token } = await api<TokenCreateResponse>('/api/tokens', {
       method: 'POST',
       body: { name: $('tokenNameInput').value.trim() },
     });
@@ -695,18 +845,18 @@ async function createToken(event) {
     $('tokenReveal').classList.remove('hidden');
     await loadAccount();
   } catch (err) {
-    toast(t("Couldn't create token: {error}", { error: err.message }), 'error');
+    toast(t("Couldn't create token: {error}", { error: messageOf(err) }), 'error');
   }
 }
 
-function openAccount() {
+function openAccount(): void {
   $('tokenReveal').classList.add('hidden');
   $('tokenRevealCode').textContent = '';
   $('accountDialog').showModal();
   loadAccount();
 }
 
-async function logout() {
+async function logout(): Promise<void> {
   try {
     await api('/api/auth/logout', { method: 'POST' });
   } catch {
@@ -719,7 +869,7 @@ async function logout() {
 
 // ---- Editor (publish / edit) --------------------------------------------------
 
-function setEditorTab(tab) {
+function setEditorTab(tab: EditorTab): void {
   state.editor.tab = tab;
   $('tabFile').setAttribute('aria-selected', String(tab === 'file'));
   $('tabCode').setAttribute('aria-selected', String(tab === 'code'));
@@ -727,7 +877,7 @@ function setEditorTab(tab) {
   $('codePanel').classList.toggle('hidden', tab !== 'code');
 }
 
-function resetDropzone(editing) {
+function resetDropzone(editing: boolean): void {
   state.editor.fileHtml = '';
   state.editor.fileName = '';
   $('fileInput').value = '';
@@ -738,7 +888,7 @@ function resetDropzone(editing) {
   $('dropzoneMeta').textContent = t('One HTML file, up to 20 MiB');
 }
 
-async function pickFile(file) {
+async function pickFile(file: File | undefined): Promise<void> {
   if (!file) return;
   state.editor.fileHtml = await file.text();
   state.editor.fileName = file.name;
@@ -748,10 +898,10 @@ async function pickFile(file) {
   showError($('editorError'), '');
 }
 
-function openEditor(page = null) {
+function openEditor(page: PageRecord | null = null): void {
   if (!state.auth.authenticated) return requireLogin(() => openEditor(page));
 
-  const editing = Boolean(page);
+  const editing = page !== null;
   state.editor.mode = editing ? 'edit' : 'create';
   state.editor.id = editing ? page.id : null;
 
@@ -774,15 +924,15 @@ function openEditor(page = null) {
   if (editing) loadSource(page.id);
 }
 
-async function loadSource(id) {
+async function loadSource(id: string): Promise<void> {
   $('htmlInput').disabled = true;
   $('htmlInput').placeholder = t('Loading source…');
   $('editorSubmit').disabled = true;
   try {
-    const data = await api(`/api/pages/${encodeURIComponent(id)}`);
-    if (state.editor.id === id) $('htmlInput').value = data.html ?? '';
+    const data = await api<PageResponse>(`/api/pages/${encodeURIComponent(id)}`);
+    if (state.editor.id === id) $('htmlInput').value = data.html;
   } catch (err) {
-    showError($('editorError'), t("Couldn't load the source: {error}", { error: err.message }));
+    showError($('editorError'), t("Couldn't load the source: {error}", { error: messageOf(err) }));
   } finally {
     $('htmlInput').disabled = false;
     $('htmlInput').placeholder = '<!doctype html>\n<html>\n  …\n</html>';
@@ -790,10 +940,10 @@ async function loadSource(id) {
   }
 }
 
-async function submitEditor(event) {
+async function submitEditor(event: SubmitEvent): Promise<void> {
   event.preventDefault();
   const { mode, id, tab, fileHtml, fileName } = state.editor;
-  const editing = mode === 'edit';
+  const editing = mode === 'edit' && id !== null;
   const html = tab === 'file' ? fileHtml : $('htmlInput').value;
 
   if (!html.trim()) {
@@ -808,22 +958,22 @@ async function submitEditor(event) {
   showError($('editorError'), '');
 
   try {
-    const common = {
+    const common: PageWriteRequest = {
       title: $('titleInput').value.trim(),
       description: $('descInput').value.trim(),
       html,
       filename: tab === 'file' ? fileName : undefined,
     };
     const data = editing
-      ? await api(`/api/pages/${encodeURIComponent(id)}`, { method: 'PUT', body: common })
-      : await api('/api/pages', {
+      ? await api<PageWriteResponse>(`/api/pages/${encodeURIComponent(id)}`, { method: 'PUT', body: common })
+      : await api<PageWriteResponse>('/api/pages', {
           method: 'POST',
           body: {
             ...common,
             title: common.title || undefined,
             id: $('idInput').value.trim() || undefined,
             overwrite: $('overwriteInput').checked,
-          },
+          } satisfies PageWriteRequest,
         });
 
     $('editorDialog').close();
@@ -834,11 +984,11 @@ async function submitEditor(event) {
     $('pageIndex').querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
     toast(editing ? t('Saved /{id}', { id: data.page.id }) : t('Published /{id}', { id: data.page.id }));
   } catch (err) {
-    if (err.status === 401) {
+    if (isUnauthorized(err)) {
       $('editorDialog').close();
       return sessionExpired();
     }
-    showError($('editorError'), err.message);
+    showError($('editorError'), messageOf(err));
   } finally {
     submit.disabled = false;
     submit.textContent = label;
@@ -847,7 +997,7 @@ async function submitEditor(event) {
 
 // ---- Command-line help --------------------------------------------------------
 
-function openCli() {
+function openCli(): void {
   const origin = location.origin;
   $('cliConfigCode').textContent = `pages config --url ${origin} --token ${t('<cli-token>')}`;
   $('cliCurlCode').textContent = [
@@ -861,7 +1011,7 @@ function openCli() {
 
 // ---- Wiring -------------------------------------------------------------------
 
-function bindEvents() {
+function bindEvents(): void {
   $('themeBtn').addEventListener('click', cycleTheme);
   $('langBtn').addEventListener('click', switchLanguage);
   $('cliBtn').addEventListener('click', openCli);
@@ -872,15 +1022,15 @@ function bindEvents() {
     state.auth.authenticated ? openAccount() : startLogin()
   );
 
-  $('searchInput').addEventListener('input', (e) => {
-    state.search = e.target.value;
+  $('searchInput').addEventListener('input', () => {
+    state.search = $('searchInput').value;
     renderIndex();
   });
 
-  for (const option of document.querySelectorAll('.sort-option')) {
+  for (const option of document.querySelectorAll<HTMLElement>('.sort-option')) {
     option.addEventListener('click', () => {
-      state.sort = option.dataset.sort;
-      for (const other of document.querySelectorAll('.sort-option')) {
+      state.sort = option.dataset.sort as Sort;
+      for (const other of document.querySelectorAll<HTMLElement>('.sort-option')) {
         other.setAttribute('aria-pressed', String(other === option));
       }
       renderIndex();
@@ -888,17 +1038,19 @@ function bindEvents() {
   }
 
   // Pointing at a row previews it; a short dwell keeps a pass-through from reloading the frame.
-  let hoverTimer;
+  const rowAt = (e: Event) => (e.target as Element).closest<HTMLElement>('.row');
+  const preview = (row: HTMLElement) => selectPage(row.dataset.id ?? '');
+  let hoverTimer: number | undefined;
   $('pageIndex').addEventListener('mouseover', (e) => {
-    const row = e.target.closest('.row');
+    const row = rowAt(e);
     if (!row || !wideScreen.matches) return;
     clearTimeout(hoverTimer);
-    hoverTimer = setTimeout(() => selectPage(row.dataset.id), 140);
+    hoverTimer = window.setTimeout(() => preview(row), 140);
   });
   $('pageIndex').addEventListener('mouseleave', () => clearTimeout(hoverTimer));
   $('pageIndex').addEventListener('click', (e) => {
-    const row = e.target.closest('.row');
-    if (row && !e.target.closest('a, button')) selectPage(row.dataset.id);
+    const row = rowAt(e);
+    if (row && !(e.target as Element).closest('a, button')) preview(row);
   });
 
   new ResizeObserver(fitPreview).observe($('previewFrame'));
@@ -910,16 +1062,16 @@ function bindEvents() {
   // Dialogs: explicit close buttons, plus a click on the backdrop.
   for (const dialog of document.querySelectorAll('dialog')) {
     dialog.addEventListener('click', (e) => {
-      if (e.target === dialog || e.target.closest('[data-close]')) dialog.close();
+      if (e.target === dialog || (e.target as Element).closest('[data-close]')) dialog.close();
     });
   }
   $('loginDialog').addEventListener('close', () => {
     if (!state.auth.authenticated) state.afterLogin = null;
   });
 
-  for (const snippet of document.querySelectorAll('.snippet')) {
+  for (const snippet of document.querySelectorAll<HTMLElement>('.snippet')) {
     snippet.title = t('Click to copy');
-    snippet.addEventListener('click', () => copyText(snippet.textContent, t('Copied')));
+    snippet.addEventListener('click', () => copyText(snippet.textContent ?? '', t('Copied')));
   }
 
   $('passkeyLoginBtn').addEventListener('click', () => passkeyLogin());
@@ -927,14 +1079,14 @@ function bindEvents() {
   $('addPasskeyBtn').addEventListener('click', addPasskey);
   $('tokenCreateForm').addEventListener('submit', createToken);
   $('tokenRevealCopy').addEventListener('click', () =>
-    copyText($('tokenRevealCode').textContent, t('Command copied'))
+    copyText($('tokenRevealCode').textContent ?? '', t('Command copied'))
   );
   $('logoutBtn').addEventListener('click', logout);
 
   $('tabFile').addEventListener('click', () => setEditorTab('file'));
   $('tabCode').addEventListener('click', () => setEditorTab('code'));
   $('dropzone').addEventListener('click', () => $('fileInput').click());
-  $('fileInput').addEventListener('change', (e) => pickFile(e.target.files?.[0]));
+  $('fileInput').addEventListener('change', () => pickFile($('fileInput').files?.[0]));
   $('dropzone').addEventListener('dragover', (e) => {
     e.preventDefault();
     $('dropzone').setAttribute('data-over', '');
@@ -948,7 +1100,7 @@ function bindEvents() {
   $('editorForm').addEventListener('submit', submitEditor);
 }
 
-async function init() {
+async function init(): Promise<void> {
   translateDocument();
   // The button names the language it switches to.
   $('langBtn').textContent = lang === 'zh' ? 'English' : '中文';

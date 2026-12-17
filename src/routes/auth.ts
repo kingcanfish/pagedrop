@@ -19,6 +19,14 @@ import {
   sha256Hex,
   toBase64Url,
 } from '../lib/auth';
+import type {
+  AuthStatus,
+  CredentialInfo,
+  PasskeyListResponse,
+  TokenCreateResponse,
+  TokenInfo,
+  TokenListResponse,
+} from '../lib/api';
 import type { Env } from '../lib/env';
 import { errorJson, json } from '../lib/response';
 
@@ -105,7 +113,7 @@ export async function handleStatus({ request, env, ctx }: Ctx): Promise<Response
     authenticate(request, env, ctx),
     countPasskeys(env),
   ]);
-  return json({
+  return json<AuthStatus>({
     authenticated: Boolean(auth),
     method: auth?.method ?? null,
     passkeys,
@@ -302,8 +310,8 @@ export async function handleListPasskeys({ request, env, ctx }: Ctx): Promise<Re
   if (auth instanceof Response) return auth;
   const rows = await env.PAGES_DB.prepare(
     'SELECT id, name, created_at, last_used_at FROM passkeys ORDER BY created_at DESC'
-  ).all();
-  return json({ passkeys: rows.results });
+  ).all<CredentialInfo>();
+  return json<PasskeyListResponse>({ passkeys: rows.results });
 }
 
 export async function handleDeletePasskey({ request, env, ctx }: Ctx, id: string): Promise<Response> {
@@ -329,8 +337,8 @@ export async function handleListTokens({ request, env, ctx }: Ctx): Promise<Resp
   if (auth instanceof Response) return auth;
   const rows = await env.PAGES_DB.prepare(
     'SELECT id, name, hint, created_at, last_used_at FROM api_tokens ORDER BY created_at DESC'
-  ).all();
-  return json({ tokens: rows.results });
+  ).all<TokenInfo>();
+  return json<TokenListResponse>({ tokens: rows.results });
 }
 
 export async function handleCreateToken({ request, env, ctx }: Ctx): Promise<Response> {
@@ -359,7 +367,7 @@ export async function handleCreateToken({ request, env, ctx }: Ctx): Promise<Res
     .run();
 
   // The plaintext token is returned exactly once; only its hash is stored.
-  return json({ token, record }, 201);
+  return json<TokenCreateResponse>({ token, record }, 201);
 }
 
 export async function handleDeleteToken({ request, env, ctx }: Ctx, id: string): Promise<Response> {

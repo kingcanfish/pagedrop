@@ -1,5 +1,6 @@
 node_modules/
 .wrangler/
+public/assets/app.js
 .dev.vars
 .backup/
 wrangler.prod.jsonc

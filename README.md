@@ -54,7 +54,7 @@ The web UI keeps you signed in with an HttpOnly session cookie that lasts 30 day
 ## Command line
 
 ```bash
-npm link                         # run in the project directory to install the `pages` command
+npm link                         # run in the project directory to install the `pages` command (Node 22.18+)
 
 pages config --url https://your-domain --token <cli-token>
 
@@ -87,6 +87,8 @@ pnpm typecheck
 
 Passkeys work on `localhost` as well.
 
+Everything is TypeScript. Wrangler bundles the admin UI from `client/` into `public/assets/app.js` before each dev run and deploy, so edit the source, not the bundle. Node runs the CLI's TypeScript directly, which needs Node 22.18 or later.
+
 ## Security model
 
 - The page list and every published page are **public**. Publishing, editing and deleting require signing in
@@ -113,9 +115,11 @@ A single page can be up to 20 MiB (KV values are capped at 25 MiB). See [Workers
 src/index.ts          Request router
 src/routes/           Page API, sign-in API, page serving
 src/lib/              Auth, schema, shared helpers
-public/               Admin UI (static, no build step)
-public/assets/i18n.js Chinese translations for the admin UI
-bin/pages.mjs         Zero-dependency CLI
+src/lib/api.ts        API types shared by the Worker, admin UI and CLI
+client/app.ts         Admin UI
+client/i18n.ts        Chinese translations for the admin UI
+public/               HTML, styles and the bundled admin UI
+bin/pages.ts          Zero-dependency CLI
 wrangler.jsonc        Worker, KV and D1 bindings
 ```
 

@@ -4,10 +4,27 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
+import type {
+  ApiErrorBody,
+  PageListResponse,
+  PageResponse,
+  PageWriteRequest,
+  PageWriteResponse,
+} from '../src/lib/api.ts';
+
+// Node runs this file directly by stripping the types (22.18 or later), so it
+// stays dependency-free: only Node built-ins and type-only imports here.
+
+interface Config {
+  url?: string;
+  token?: string;
+}
+
+type Flags = Record<string, string | boolean | undefined>;
 
 const CONFIG_PATH = path.join(os.homedir(), '.pagedrop.json');
 
-function printHelp() {
+function printHelp(): void {
   console.log(`pagedrop CLI - publish HTML files to your own Pagedrop site
 
 Usage:
@@ -38,7 +55,7 @@ Examples:
 `);
 }
 
-function loadConfig() {
+function loadConfig(): Config {
   try {
     return JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
   } catch {
@@ -46,15 +63,15 @@ function loadConfig() {
   }
 }
 
-function saveConfig(cfg) {
+function saveConfig(cfg: Config): void {
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2) + '\n', {
     mode: 0o600,
   });
 }
 
-function parseArgs(argv) {
-  const positionals = [];
-  const flags = {};
+function parseArgs(argv: string[]): { positionals: string[]; flags: Flags } {
+  const positionals: string[] = [];
+  const flags: Flags = {};
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--') {
@@ -103,32 +120,32 @@ function parseArgs(argv) {
   return { positionals, flags };
 }
 
-function resolveEnv(flags) {
+function resolveEnv(flags: Flags): { baseUrl: string; token: string } {
   const cfg = loadConfig();
   const baseUrl = String(flags.url || process.env.PAGES_URL || cfg.url || '').replace(/\/+$/, '');
   if (!baseUrl) {
     console.error('Error: no site URL configured. Run: pages config --url https://your-domain --token <token>');
     process.exit(1);
   }
-  const token = flags.token || process.env.PAGES_TOKEN || cfg.token || '';
-  return { baseUrl, token, cfg };
+  const token = String(flags.token || process.env.PAGES_TOKEN || cfg.token || '');
+  return { baseUrl, token };
 }
 
-function maskToken(token) {
+function maskToken(token: string): string {
   if (!token) return '(not set)';
   if (token.length <= 8) return '*'.repeat(token.length);
   return `${token.slice(0, 4)}...${token.slice(-4)}`;
 }
 
-async function readStdin() {
-  const chunks = [];
+async function readStdin(): Promise<string> {
+  const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) {
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
   }
   return Buffer.concat(chunks).toString('utf8');
 }
 
-function openInBrowser(url) {
+function openInBrowser(url: string): void {
   const cmd =
     process.platform === 'darwin'
       ? 'open'
@@ -139,13 +156,24 @@ function openInBrowser(url) {
   execFile(cmd, args, () => {});
 }
 
-function formatBytes(bytes) {
+function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 1024) return `${bytes || 0} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
 }
 
-async function cmdConfig(flags) {
+/** Parse a response as T, or print the API's error and exit. */
+async function readResponse<T>(res: Response, failure: string): Promise<T> {
+  const data: unknown = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const { error } = (data ?? {}) as ApiErrorBody;
+    console.error(`${failure} (${res.status}): ${error || res.statusText}`);
+    process.exit(1);
+  }
+  return data as T;
+}
+
+async function cmdConfig(flags: Flags): Promise<void> {
   const cfg = loadConfig();
   let changed = false;
   if (typeof flags.url === 'string') {
@@ -164,7 +192,7 @@ async function cmdConfig(flags) {
   console.log(`Token: ${maskToken(cfg.token || '')}`);
 }
 
-async function cmdUpload(positionals, flags) {
+async function cmdUpload(positionals: string[], flags: Flags): Promise<void> {
   const target = positionals[1];
   if (!target) {
     console.error('Error: pass the HTML file to publish (or "-" to read from stdin)');
@@ -177,8 +205,8 @@ async function cmdUpload(positionals, flags) {
     process.exit(1);
   }
 
-  let html;
-  let filename;
+  let html: string;
+  let filename: string | undefined;
   if (target === '-') {
     html = await readStdin();
   } else {
@@ -191,7 +219,7 @@ async function cmdUpload(positionals, flags) {
     filename = path.basename(resolvedPath);
   }
 
-  const payload = {
+  const payload: PageWriteRequest = {
     id: typeof flags.id === 'string' ? flags.id : undefined,
     title: typeof flags.title === 'string' ? flags.title : undefined,
     description: typeof flags.desc === 'string' ? flags.desc : undefined,
@@ -209,11 +237,7 @@ async function cmdUpload(positionals, flags) {
     body: JSON.stringify(payload),
   });
 
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    console.error(`Publish failed (${res.status}): ${data.error || res.statusText}`);
-    process.exit(1);
-  }
+  const data = await readResponse<PageWriteResponse>(res, 'Publish failed');
 
   const page = data.page;
   const url = data.url || `${baseUrl}/${page.id}`;
@@ -228,7 +252,7 @@ async function cmdUpload(positionals, flags) {
   }
 }
 
-async function cmdList(flags) {
+async function cmdList(flags: Flags): Promise<void> {
   const { baseUrl } = resolveEnv(flags);
   const url = new URL(`${baseUrl}/api/pages`);
   if (typeof flags.q === 'string' && flags.q.trim()) {
@@ -236,11 +260,7 @@ async function cmdList(flags) {
   }
 
   const res = await fetch(url);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    console.error(`Couldn't list pages (${res.status}): ${data.error || res.statusText}`);
-    process.exit(1);
-  }
+  const data = await readResponse<PageListResponse>(res, "Couldn't list pages");
 
   if (flags.json) {
     console.log(JSON.stringify(data.pages, null, 2));
@@ -264,7 +284,7 @@ async function cmdList(flags) {
   }
 }
 
-async function cmdPull(positionals, flags) {
+async function cmdPull(positionals: string[], flags: Flags): Promise<void> {
   const id = positionals[1];
   if (!id) {
     console.error('Error: pass a page ID, e.g. pages pull my-demo');
@@ -273,11 +293,7 @@ async function cmdPull(positionals, flags) {
 
   const { baseUrl } = resolveEnv(flags);
   const res = await fetch(`${baseUrl}/api/pages/${encodeURIComponent(id)}`);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    console.error(`Download failed (${res.status}): ${data.error || res.statusText}`);
-    process.exit(1);
-  }
+  const data = await readResponse<PageResponse>(res, 'Download failed');
 
   const outFile = typeof flags.output === 'string' ? flags.output : undefined;
   if (outFile) {
@@ -288,7 +304,7 @@ async function cmdPull(positionals, flags) {
   }
 }
 
-async function cmdDelete(positionals, flags) {
+async function cmdDelete(positionals: string[], flags: Flags): Promise<void> {
   const id = positionals[1];
   if (!id) {
     console.error('Error: pass the ID of the page to delete, e.g. pages delete my-demo');
@@ -307,15 +323,11 @@ async function cmdDelete(positionals, flags) {
       Authorization: `Bearer ${token}`,
     },
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    console.error(`Delete failed (${res.status}): ${data.error || res.statusText}`);
-    process.exit(1);
-  }
+  await readResponse(res, 'Delete failed');
   console.log(`Deleted ${id}`);
 }
 
-async function main() {
+async function main(): Promise<void> {
   const { positionals, flags } = parseArgs(process.argv.slice(2));
   const cmd = positionals[0];
 
@@ -351,7 +363,7 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err?.message || err);
+main().catch((err: unknown) => {
+  console.error(err instanceof Error ? err.message : err);
   process.exit(1);
 });

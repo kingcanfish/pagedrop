@@ -1,5 +1,5 @@
-export function json(
-  data: unknown,
+export function json<T = unknown>(
+  data: T,
   status = 200,
   extraHeaders: Record<string, string> = {}
 ): Response {

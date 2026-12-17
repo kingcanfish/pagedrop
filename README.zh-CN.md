@@ -54,7 +54,7 @@ npx wrangler secret put ADMIN_TOKEN
 ## 命令行
 
 ```bash
-npm link                         # 在项目目录运行，安装 pages 命令
+npm link                         # 在项目目录运行，安装 pages 命令（需要 Node 22.18+）
 
 pages config --url https://你的域名 --token <命令行令牌>
 
@@ -87,6 +87,8 @@ pnpm typecheck
 
 `localhost` 上也可以添加和使用通行密钥。
 
+整个项目都用 TypeScript。每次本地启动和部署前，Wrangler 会自动把 `client/` 打包成 `public/assets/app.js`，所以要改的是源码，不是打包结果。CLI 由 Node 直接运行 TypeScript，需要 Node 22.18 或更高版本。
+
 ## 安全模型
 
 - 首页列表和所有已发布页面都是**公开**的；发布、编辑、删除需要登录
@@ -100,8 +102,11 @@ pnpm typecheck
 src/index.ts          路由入口
 src/routes/           页面接口、登录接口、页面访问
 src/lib/              鉴权、数据表定义、公共工具
-public/               后台界面（静态资源，无构建步骤）
-bin/pages.mjs         零依赖 CLI
+src/lib/api.ts        后端、后台界面和 CLI 共用的接口类型
+client/app.ts         后台界面
+client/i18n.ts        后台界面的中文翻译
+public/               HTML、样式和打包后的后台界面
+bin/pages.ts          零依赖 CLI
 wrangler.jsonc        Worker、KV、D1 绑定
 ```
 
