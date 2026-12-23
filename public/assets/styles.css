@@ -92,6 +92,14 @@ html {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
+  /* Keep room for the scrollbar, so the page doesn't move when it comes and goes. */
+  scrollbar-gutter: stable;
+}
+
+@supports not (scrollbar-gutter: stable) {
+  html {
+    overflow-y: scroll;
+  }
 }
 
 body {
@@ -225,7 +233,17 @@ p code {
   color: var(--muted-foreground);
   font-size: 12px;
   font-weight: 500;
+  text-align: center;
   white-space: nowrap;
+}
+
+/* Holds the width of the full label, so searching or filtering can't rewrap the header. */
+.site-count::before {
+  content: attr(data-total);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
 }
 
 .site-count:empty {
@@ -778,6 +796,11 @@ p code {
 
 .dialog-wide {
   width: min(600px, calc(100vw - 32px));
+}
+
+/* Its two tabs differ in height, so its scrollbar can come and go while it is open. */
+#editorDialog {
+  scrollbar-gutter: stable both-edges;
 }
 
 .dialog::backdrop {

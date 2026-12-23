@@ -443,11 +443,11 @@ function renderIndex(): void {
   list.replaceChildren();
 
   const narrowed = Boolean(state.search.trim()) || state.filter !== 'all';
-  $('siteCount').textContent = !state.loaded
-    ? ''
-    : narrowed
-      ? t('{found} of {total}', { found: items.length, total: countLabel(state.pages.length) })
-      : countLabel(state.pages.length);
+  const total = countLabel(state.pages.length);
+  const count = $('siteCount');
+  count.textContent = !state.loaded ? '' : narrowed ? `${items.length} / ${state.pages.length}` : total;
+  count.title = narrowed ? t('{found} of {total}', { found: items.length, total }) : '';
+  count.dataset.total = total; // the badge keeps this width, see styles.css
 
   $('workspace').toggleAttribute('data-empty', state.loaded && items.length === 0);
   $('notice').classList.toggle('hidden', !state.loaded || items.length > 0);
