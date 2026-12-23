@@ -1,3 +1,5 @@
+import type { PageRecord, PageWithUrl, Visibility } from './api';
+
 export const MAX_HTML_BYTES = 20 * 1024 * 1024; // 20 MiB (KV limit is 25 MiB)
 
 export const RESERVED_IDS = new Set([
@@ -20,10 +22,6 @@ export const RESERVED_IDS = new Set([
 ]);
 
 const ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
-
-export function kvKey(id: string): string {
-  return `html:${id}`;
-}
 
 export function validatePageId(
   rawId: string
@@ -104,9 +102,22 @@ export function utf8ByteLength(str: string): number {
   return new TextEncoder().encode(str).byteLength;
 }
 
-export function buildPageUrl(request: Request, id: string): string {
-  const origin = new URL(request.url).origin;
-  return `${origin}/${encodeURIComponent(id)}`;
+/** A row of the pages table. The share key leaves the server only inside a page's url. */
+export type PageRow = PageRecord & { share_key: string | null; html_key: string | null };
+
+export const PAGE_COLUMNS =
+  'id, title, description, size, visibility, share_key, html_key, created_at, updated_at';
+
+export function toPage(request: Request, { share_key, html_key, ...page }: PageRow): PageWithUrl {
+  const url = new URL(`/${encodeURIComponent(page.id)}`, request.url);
+  if (page.visibility === 'link' && share_key) url.searchParams.set('key', share_key);
+  return { ...page, url: url.href };
+}
+
+export const VISIBILITIES: Visibility[] = ['public', 'link', 'private'];
+
+export function isVisibility(value: unknown): value is Visibility {
+  return (VISIBILITIES as unknown[]).includes(value);
 }
 
 export function parseBooleanFlag(val: unknown): boolean {

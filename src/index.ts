@@ -1,6 +1,6 @@
 import { ensureSchema } from './lib/db';
 import type { Env } from './lib/env';
-import { errorJson, notFoundHtml } from './lib/response';
+import { errorJson, notFoundHtml, unavailableHtml } from './lib/response';
 import * as auth from './routes/auth';
 import * as pages from './routes/pages';
 import { servePage } from './routes/serve';
@@ -81,7 +81,12 @@ export default {
     }
 
     if (segments.length === 1 && (request.method === 'GET' || request.method === 'HEAD')) {
-      return servePage(env, decodeSegment(segments[0]));
+      try {
+        return await servePage({ request, env, ctx }, decodeSegment(segments[0]));
+      } catch (err) {
+        console.error(err);
+        return unavailableHtml();
+      }
     }
 
     return notFoundHtml(segments.map(decodeSegment).join('/'));

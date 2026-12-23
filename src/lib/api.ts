@@ -1,11 +1,18 @@
 // Shapes of the JSON API, shared by the Worker, the admin UI and the CLI.
 // Types only, and no imports, so each of the three can load it on its own.
 
+/**
+ * Who can open a page: everyone, holders of its share link, or only someone
+ * signed in. Only public pages are listed for visitors.
+ */
+export type Visibility = 'public' | 'link' | 'private';
+
 export interface PageRecord {
   id: string;
   title: string;
   description: string;
   size: number;
+  visibility: Visibility;
   created_at: string;
   updated_at: string;
 }
@@ -15,6 +22,7 @@ export interface ApiErrorBody {
   code?: string;
 }
 
+/** The url of a "link" page carries its share key. */
 export type PageWithUrl = PageRecord & { url: string };
 
 export interface PageListResponse {
@@ -40,6 +48,8 @@ export interface PageWriteRequest {
   title?: string;
   description?: string;
   html?: string;
+  /** Left out, a new page is public and an existing one keeps its setting. */
+  visibility?: Visibility;
   overwrite?: boolean;
   filename?: string;
 }
@@ -51,6 +61,8 @@ export interface AuthStatus {
   method: AuthMethod | null;
   passkeys: number;
   adminTokenConfigured: boolean;
+  /** Settings this server enforces. Absent on servers from before visibility, which ignore it. */
+  visibilities?: Visibility[];
 }
 
 /** What the account dialog lists for a passkey or a CLI token. */

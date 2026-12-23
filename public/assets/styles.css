@@ -514,10 +514,12 @@ p code {
   background: var(--muted);
 }
 
-.row-title {
+.row-head {
   grid-column: 1 / -1;
-  justify-self: start;
-  max-width: 100%;
+  min-width: 0;
+}
+
+.row-title {
   border-radius: 4px;
   color: var(--foreground);
   font-size: 14px;
@@ -530,6 +532,18 @@ p code {
 .row-title:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+
+.row-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .row-path {
@@ -846,7 +860,8 @@ p code {
   min-width: 0;
 }
 
-.field label {
+.field > label,
+.field legend {
   font-size: 14px;
   font-weight: 500;
   line-height: 1;
@@ -898,6 +913,68 @@ p code {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
+}
+
+fieldset.field {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.field legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+/* Radio group drawn like the tabs list */
+.segments {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 3px;
+  border-radius: var(--radius);
+  background: var(--muted);
+}
+
+.segments label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: center;
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s;
+}
+
+.segments label:hover {
+  color: var(--foreground);
+}
+
+.segments label:has(:checked) {
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: var(--shadow-xs);
+}
+
+.segments label:has(:focus-visible) {
+  border-color: var(--ring-border);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+.segments input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
 }
 
 /* Tabs list */

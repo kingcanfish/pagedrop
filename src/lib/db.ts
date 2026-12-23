@@ -7,7 +7,10 @@ const SCHEMA = [
     description TEXT NOT NULL DEFAULT '',
     size INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    visibility TEXT NOT NULL DEFAULT 'public',
+    share_key TEXT,
+    html_key TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS idx_pages_updated_at ON pages (updated_at DESC)`,
   `CREATE TABLE IF NOT EXISTS passkeys (
@@ -41,15 +44,35 @@ const SCHEMA = [
   )`,
 ];
 
-let ready: Promise<void> | null = null;
+// Columns added to pages after the first release, for databases created before them.
+const ADDED_PAGE_COLUMNS = {
+  visibility: `ALTER TABLE pages ADD COLUMN visibility TEXT NOT NULL DEFAULT 'public'`,
+  share_key: `ALTER TABLE pages ADD COLUMN share_key TEXT`,
+  html_key: `ALTER TABLE pages ADD COLUMN html_key TEXT`,
+};
 
-export function ensureSchema(db: D1Database): Promise<void> {
-  ready ??= db
-    .batch(SCHEMA.map((sql) => db.prepare(sql)))
-    .then(() => undefined)
-    .catch((err) => {
-      ready = null;
-      throw err;
-    });
-  return ready;
+async function createSchema(db: D1Database): Promise<void> {
+  const results = await db.batch<{ name: string }>(
+    [...SCHEMA, 'PRAGMA table_info(pages)'].map((sql) => db.prepare(sql))
+  );
+  const existing = new Set(results[SCHEMA.length].results.map((column) => column.name));
+  for (const [name, sql] of Object.entries(ADDED_PAGE_COLUMNS)) {
+    if (existing.has(name)) continue;
+    try {
+      await db.prepare(sql).run();
+    } catch (err) {
+      // Another instance may have added the column in the meantime.
+      if (!/duplicate column/i.test(String(err))) throw err;
+    }
+  }
+}
+
+// Only the finished state is shared. If requests shared the promise, one cancelled
+// halfway would leave every later request in this instance waiting on it.
+let ready = false;
+
+export async function ensureSchema(db: D1Database): Promise<void> {
+  if (ready) return;
+  await createSchema(db);
+  ready = true;
 }

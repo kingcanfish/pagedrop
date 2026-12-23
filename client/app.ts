@@ -3,13 +3,14 @@ import type {
   AuthStatus,
   CredentialInfo,
   PageListResponse,
-  PageRecord,
   PageResponse,
+  PageWithUrl,
   PageWriteRequest,
   PageWriteResponse,
   PasskeyListResponse,
   TokenCreateResponse,
   TokenListResponse,
+  Visibility,
 } from '../src/lib/api';
 import { errorMessage, lang, locale, switchLanguage, t, translateDocument } from './i18n';
 
@@ -89,6 +90,8 @@ interface Elements {
   tokenRevealCode: HTMLElement;
   tokenRevealCopy: HTMLButtonElement;
   tokenSubmit: HTMLButtonElement;
+  visibilityField: HTMLFieldSetElement;
+  visibilityHint: HTMLElement;
   workspace: HTMLElement;
 }
 
@@ -98,7 +101,7 @@ type Sort = 'updated_desc' | 'created_desc' | 'title_asc' | 'size_desc';
 type EditorTab = 'file' | 'code';
 
 interface State {
-  pages: PageRecord[];
+  pages: PageWithUrl[];
   loaded: boolean;
   search: string;
   sort: Sort;
@@ -111,6 +114,8 @@ interface State {
     tab: EditorTab;
     fileHtml: string;
     fileName: string;
+    /** The user picked a visibility, rather than leaving the one the editor filled in. */
+    visibilityPicked: boolean;
   };
 }
 
@@ -122,7 +127,7 @@ const state: State = {
   selectedId: null,
   auth: { authenticated: false, method: null, passkeys: 0, adminTokenConfigured: true },
   afterLogin: null,
-  editor: { mode: 'create', id: null, tab: 'file', fileHtml: '', fileName: '' },
+  editor: { mode: 'create', id: null, tab: 'file', fileHtml: '', fileName: '', visibilityPicked: false },
 };
 
 // ---- Small helpers ------------------------------------------------------------
@@ -207,10 +212,6 @@ async function copyText(text: string, message = t('Copied')): Promise<void> {
   toast(message);
 }
 
-function pageUrl(id: string): string {
-  return `${location.origin}/${encodeURIComponent(id)}`;
-}
-
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 1024) return `${bytes || 0} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -281,9 +282,61 @@ function cycleTheme(): void {
   toast(labelThemeButton());
 }
 
+// ---- Visibility ---------------------------------------------------------------
+
+/** Labels match the options in index.html. */
+const VISIBILITY: Record<Visibility, { label: string; hint: string }> = {
+  public: {
+    label: 'Everyone',
+    hint: 'Listed on the home page, and anyone can open it.',
+  },
+  link: {
+    label: 'People with the link',
+    hint: 'Not listed. Copy the share link after saving. Choosing another option later turns that link off for good.',
+  },
+  private: {
+    label: 'Signed-in only',
+    hint: 'Not listed. Opens only in a browser that is signed in to this site.',
+  },
+};
+
+const visibilityInputs = () => [...$('visibilityField').querySelectorAll('input')];
+
+function chosenVisibility(): Visibility {
+  return (visibilityInputs().find((input) => input.checked)?.value ?? 'public') as Visibility;
+}
+
+function setVisibility(value: Visibility): void {
+  for (const input of visibilityInputs()) input.checked = input.value === value;
+  $('visibilityHint').textContent = t(VISIBILITY[value].hint);
+}
+
+/** Show a page's current setting, unless the user has already picked one. */
+function suggestVisibility(value: Visibility): void {
+  if (!state.editor.visibilityPicked) setVisibility(value);
+}
+
+/** Replacing a page keeps its setting by default, so show that one. */
+function matchReplacedPage(): void {
+  if (state.editor.mode !== 'create' || !$('overwriteInput').checked) return;
+  const id = $('idInput').value.trim();
+  const replaced = state.pages.find((p) => p.id === id);
+  if (replaced) suggestVisibility(replaced.visibility);
+}
+
+/**
+ * The visibility to save. A setting the user didn't pick may be out of date, so it
+ * is left to the server, which keeps the page's own. "Private" is always sent: it
+ * can only close a page, and content shown as private must not end up public.
+ */
+function visibilityToSave(): Visibility | undefined {
+  const shown = chosenVisibility();
+  return state.editor.visibilityPicked || shown === 'private' ? shown : undefined;
+}
+
 // ---- Index --------------------------------------------------------------------
 
-function visiblePages(): PageRecord[] {
+function visiblePages(): PageWithUrl[] {
   const q = state.search.trim().toLowerCase();
   const list = q
     ? state.pages.filter((p) =>
@@ -291,7 +344,7 @@ function visiblePages(): PageRecord[] {
       )
     : [...state.pages];
 
-  const by: Record<Sort, (a: PageRecord, b: PageRecord) => number> = {
+  const by: Record<Sort, (a: PageWithUrl, b: PageWithUrl) => number> = {
     updated_desc: (a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at),
     created_desc: (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at),
     title_asc: (a, b) => a.title.localeCompare(b.title, locale),
@@ -300,8 +353,8 @@ function visiblePages(): PageRecord[] {
   return list.sort(by[state.sort]);
 }
 
-function pageActions(page: PageRecord): HTMLElement[] {
-  const url = pageUrl(page.id);
+function pageActions(page: PageWithUrl): HTMLElement[] {
+  const { url } = page;
   const actions: HTMLElement[] = [
     el('button', {
       type: 'button',
@@ -398,14 +451,19 @@ function renderIndex(): void {
         'aria-current': page.id === state.selectedId ? 'true' : false,
       },
       [
-        el('a', {
-          class: 'row-title',
-          href: pageUrl(page.id),
-          target: '_blank',
-          rel: 'noopener',
-          text: page.title || page.id,
-          onfocus: () => selectPage(page.id),
-        }),
+        el('div', { class: 'row-head' }, [
+          el('a', {
+            class: 'row-title',
+            href: page.url,
+            target: '_blank',
+            rel: 'noopener',
+            text: page.title || page.id,
+            onfocus: () => selectPage(page.id),
+          }),
+          page.visibility === 'public'
+            ? null
+            : el('span', { class: 'row-badge', text: t(VISIBILITY[page.visibility].label) }),
+        ]),
         el('span', { class: 'row-path', text: `/${page.id}`, title: `/${page.id}` }),
         el('span', { class: 'row-size', text: formatBytes(page.size) }),
         el('time', {
@@ -474,7 +532,7 @@ function revealPreview(): void {
   $('previewFrame').setAttribute('aria-busy', 'false');
 }
 
-function renderPreview(page: PageRecord | null): void {
+function renderPreview(page: PageWithUrl | null): void {
   if (!page) {
     previewedKey = '';
     clearTimeout(revealTimer);
@@ -483,7 +541,7 @@ function renderPreview(page: PageRecord | null): void {
     return;
   }
 
-  const url = pageUrl(page.id);
+  const { url } = page;
   $('previewPath').textContent = `${location.host}/${page.id}`;
   $('previewPath').href = url;
   $('previewActions').replaceChildren(...pageActions(page));
@@ -493,6 +551,9 @@ function renderPreview(page: PageRecord | null): void {
     { term: t('Updated'), value: formatExact(page.updated_at) },
     { term: t('Created'), value: formatExact(page.created_at) },
   ];
+  if (page.visibility !== 'public') {
+    meta.unshift({ term: t('Who can open it'), value: t(VISIBILITY[page.visibility].label) });
+  }
   if (page.description) meta.unshift({ term: t('Note'), value: page.description, wide: true });
   $('previewMeta').replaceChildren(
     ...meta.map(({ term, value, wide }) =>
@@ -537,7 +598,7 @@ async function loadPages({ quiet = false } = {}): Promise<void> {
   }
 }
 
-async function deletePage(page: PageRecord): Promise<void> {
+async function deletePage(page: PageWithUrl): Promise<void> {
   try {
     await api(`/api/pages/${encodeURIComponent(page.id)}`, { method: 'DELETE' });
     toast(t('Deleted /{id}', { id: page.id }));
@@ -573,7 +634,7 @@ function requireLogin(then: () => void): void {
 function sessionExpired(retry: (() => void) | null = null): void {
   state.auth.authenticated = false;
   $('accountBtn').textContent = t('Sign in');
-  renderIndex();
+  loadPages({ quiet: true });
   toast(t('Your session expired. Sign in again.'), 'error');
   state.afterLogin = retry;
   startLogin();
@@ -604,7 +665,7 @@ function openLoginDialog(message = ''): void {
 }
 
 async function finishLogin(method: 'token' | 'passkey'): Promise<void> {
-  await refreshAuth();
+  await Promise.all([refreshAuth(), loadPages({ quiet: true })]); // the list now includes non-public pages
   $('loginDialog').close();
   const pending = state.afterLogin;
   state.afterLogin = null;
@@ -880,7 +941,7 @@ async function logout(): Promise<void> {
     /* the cookie is cleared server-side on a best-effort basis */
   }
   $('accountDialog').close();
-  await refreshAuth();
+  await Promise.all([refreshAuth(), loadPages({ quiet: true })]);
   toast(t('Signed out'));
 }
 
@@ -915,7 +976,7 @@ async function pickFile(file: File | undefined): Promise<void> {
   showError($('editorError'), '');
 }
 
-function openEditor(page: PageRecord | null = null): void {
+function openEditor(page: PageWithUrl | null = null): void {
   if (!state.auth.authenticated) return requireLogin(() => openEditor(page));
 
   const editing = page !== null;
@@ -933,6 +994,8 @@ function openEditor(page: PageRecord | null = null): void {
   $('htmlInput').value = '';
   $('overwriteInput').checked = false;
   $('overwriteRow').classList.toggle('hidden', editing);
+  state.editor.visibilityPicked = false;
+  setVisibility(editing ? page.visibility : 'public');
   showError($('editorError'), '');
   resetDropzone(editing);
   setEditorTab(editing ? 'code' : 'file');
@@ -947,7 +1010,10 @@ async function loadSource(id: string): Promise<void> {
   $('editorSubmit').disabled = true;
   try {
     const data = await api<PageResponse>(`/api/pages/${encodeURIComponent(id)}`);
-    if (state.editor.id === id) $('htmlInput').value = data.html;
+    if (state.editor.id === id) {
+      $('htmlInput').value = data.html;
+      suggestVisibility(data.page.visibility); // the list may be older than this
+    }
   } catch (err) {
     showError($('editorError'), t("Couldn't load the source: {error}", { error: messageOf(err) }));
   } finally {
@@ -980,7 +1046,9 @@ async function submitEditor(event: SubmitEvent): Promise<void> {
       description: $('descInput').value.trim(),
       html,
       filename: tab === 'file' ? fileName : undefined,
+      visibility: visibilityToSave(),
     };
+    const shown = chosenVisibility();
     const data = editing
       ? await api<PageWriteResponse>(`/api/pages/${encodeURIComponent(id)}`, { method: 'PUT', body: common })
       : await api<PageWriteResponse>('/api/pages', {
@@ -1000,6 +1068,10 @@ async function submitEditor(event: SubmitEvent): Promise<void> {
     await loadPages({ quiet: true });
     $('pageIndex').querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
     toast(editing ? t('Saved /{id}', { id: data.page.id }) : t('Published /{id}', { id: data.page.id }));
+    if (data.page.visibility !== shown) {
+      const setting = t(VISIBILITY[data.page.visibility].label);
+      toast(t('This page was changed elsewhere. Who can open it: {setting}', { setting }), 'error');
+    }
   } catch (err) {
     if (isUnauthorized(err)) {
       $('editorDialog').close();
@@ -1117,7 +1189,28 @@ function bindEvents(): void {
     $('dropzone').removeAttribute('data-over');
     pickFile(e.dataTransfer?.files?.[0]);
   });
+  // "click" also fires for arrow keys, and for confirming the option already selected.
+  for (const input of visibilityInputs()) {
+    input.addEventListener('click', () => {
+      state.editor.visibilityPicked = true;
+      setVisibility(chosenVisibility());
+    });
+  }
+  $('idInput').addEventListener('change', matchReplacedPage);
+  $('overwriteInput').addEventListener('change', matchReplacedPage);
   $('editorForm').addEventListener('submit', submitEditor);
+}
+
+/** The not-found page links here as /?open=<id>, to sign in and then return to a page. */
+function openRequestedPage(): void {
+  const id = new URLSearchParams(location.search).get('open');
+  if (id === null) return;
+  history.replaceState(null, '', '/');
+  if (!/^[a-zA-Z0-9][\w-]*$/.test(id)) return;
+  const go = () => location.assign(`/${id}`);
+  if (state.auth.authenticated) return go();
+  state.afterLogin = go;
+  openLoginDialog(); // not startLogin: the passkey prompt needs a click first
 }
 
 async function init(): Promise<void> {
@@ -1130,6 +1223,7 @@ async function init(): Promise<void> {
   document.title = location.host;
   bindEvents();
   await Promise.all([loadPages(), refreshAuth()]);
+  openRequestedPage();
 }
 
 init();

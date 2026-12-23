@@ -79,6 +79,15 @@ const ZH: Record<string, string> = {
   "The path can't change after publishing": '发布后路径不能修改',
   "Defaults to the page's <title>": '留空则使用页面的 <title>',
   'Optional, shown only in the list': '可选，只显示在列表里',
+  'Who can open it': '谁可以看',
+  Everyone: '公开',
+  'People with the link': '仅限分享链接',
+  'Signed-in only': '仅登录可看',
+  'Listed on the home page, and anyone can open it.': '显示在首页列表里，任何人都能打开。',
+  'Not listed. Copy the share link after saving. Choosing another option later turns that link off for good.':
+    '不显示在列表里。保存后复制分享链接发给别人；以后改成其他选项，这个链接就永久失效。',
+  'Not listed. Opens only in a browser that is signed in to this site.': '不显示在列表里，只有登录本站后才能打开。',
+  'This page was changed elsewhere. Who can open it: {setting}': '这个页面在别处被修改过，现在的可见性是：{setting}',
   'Replace the existing page if the path is taken': '路径已被占用时，替换原来的页面',
   Cancel: '取消',
   Publish: '发布',
@@ -171,6 +180,7 @@ const ZH_ERRORS: Record<string, string> = {
   EMPTY_HTML: 'HTML 内容不能为空',
   PAYLOAD_TOO_LARGE: 'HTML 文件过大，最大支持 20 MiB',
   INVALID_ID: '路径只能包含字母、数字、- 和 _，以字母或数字开头，且不能是系统保留路径',
+  INVALID_VISIBILITY: '可见性只能是 public、link 或 private',
   ID_EXISTS: '这个路径已被占用。要替换原来的页面，请勾选替换选项。',
   INTERNAL_ERROR: '服务器内部错误，请稍后重试',
 };

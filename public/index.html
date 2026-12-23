@@ -137,6 +137,16 @@
         <input id="descInput" type="text" maxlength="500" placeholder="Optional, shown only in the list" />
       </div>
 
+      <fieldset class="field" id="visibilityField" aria-describedby="visibilityHint">
+        <legend>Who can open it</legend>
+        <div class="segments">
+          <label><input type="radio" name="visibility" value="public" checked /><span>Everyone</span></label>
+          <label><input type="radio" name="visibility" value="link" /><span>People with the link</span></label>
+          <label><input type="radio" name="visibility" value="private" /><span>Signed-in only</span></label>
+        </div>
+        <p class="field-hint" id="visibilityHint"></p>
+      </fieldset>
+
       <label class="check" id="overwriteRow">
         <input type="checkbox" id="overwriteInput" />
         <span>Replace the existing page if the path is taken</span>

@@ -6,6 +6,7 @@ Turn a single HTML file into a link you can share. Self-hosted on Cloudflare, an
 
 - **Fast to publish**: drop a file, paste code, or run `pages upload ./demo.html`, and it is live at `https://your-domain/<path>`
 - **No secret to remember**: sign in to the admin UI with a passkey (Touch ID, Face ID, Windows Hello)
+- **You choose who sees it**: each page is open to everyone, to people with its share link, or only after signing in
 - **Everything in one list**: search and sort your pages, and point at a row to see a live preview next to it
 - **English and Chinese**: the admin UI follows the browser language, with a switch in the header
 - **Nothing to operate**: one Worker plus D1 and KV. Tables are created on first request, so there is no migration step
@@ -51,6 +52,20 @@ To use your own domain, add it in the Cloudflare dashboard under Workers → you
 
 The web UI keeps you signed in with an HttpOnly session cookie that lasts 30 days.
 
+## Who can open a page
+
+Set it when publishing, or later under **Edit**:
+
+| Setting | API / CLI value | On the home page | Who can open it |
+| --- | --- | --- | --- |
+| Everyone | `public` (default) | Yes | Anyone |
+| People with the link | `link` | Only when signed in | Anyone with the full share link, which carries a random key: `/my-demo?key=…` |
+| Signed-in only | `private` | Only when signed in | You, after signing in |
+
+To turn off a share link, switch the page to another setting. Switching back creates a new link. Someone without access sees the same "not found" page as for a path that doesn't exist.
+
+Replacing a page with `pages upload -f` or the API keeps its setting unless you pass a new one.
+
 ## Command line
 
 ```bash
@@ -60,6 +75,7 @@ pages config --url https://your-domain --token <cli-token>
 
 pages upload ./demo.html                       # generated path, title taken from <title>
 pages upload ./demo.html --id my-demo -f -o    # set the path, replace an existing page, open it afterwards
+pages upload ./demo.html --visibility link     # public, link or private; prints the share link
 echo "<h1>Hello</h1>" | pages upload - --title "Quick"
 
 pages list
@@ -83,6 +99,7 @@ pnpm install
 cp .dev.vars.example .dev.vars   # set an ADMIN_TOKEN for local use
 pnpm dev                         # http://localhost:8788
 pnpm typecheck
+pnpm test                        # runs the Worker and CLI against temporary local storage
 ```
 
 Passkeys work on `localhost` as well.
@@ -91,8 +108,10 @@ Everything is TypeScript. Wrangler bundles the admin UI from `client/` into `pub
 
 ## Security model
 
-- The page list and every published page are **public**. Publishing, editing and deleting require signing in
-- Published pages share a domain with the admin UI. Their scripts cannot read the session cookie, but while you are signed in they can call the admin API as you. **Only publish HTML you trust**
+- Pages are **public** unless you choose otherwise (see [Who can open a page](#who-can-open-a-page)). Publishing, editing and deleting require signing in
+- A share link works for anyone who gets hold of it, so treat it like a password
+- A change of visibility applies at once and together with any new content, so you can remove something from a private page and make it public in the same save
+- Published pages share a domain with the admin UI. Their scripts cannot read the session cookie, but while you are signed in they can call the admin API as you, which includes reading your non-public pages. **Only publish HTML you trust**
 - To host pages you do not fully trust, set `SANDBOX_PAGES` to `"true"` in `wrangler.jsonc`. Pages then run in an isolated origin and cannot reach the admin API. The cost is that those pages cannot use `localStorage` or cookies
 - `ADMIN_TOKEN`, sessions and CLI tokens are stored only as a secret or as hashes. A token's plaintext is shown once, when it is created
 
@@ -104,8 +123,8 @@ Everything fits in the Workers free plan, which stops serving when a daily limit
 | --- | --- | --- |
 | Workers | API and page views | 1 request per page view or API call |
 | Static assets | The admin UI | Free, not counted as Worker requests |
-| KV | The HTML of each page | 1 read per page view, 1 write per publish or edit |
-| D1 | Page metadata, passkeys, sessions, CLI tokens | A few row reads per list or sign-in check |
+| KV | The HTML of each page | 1 read per page view, 1 write per publish or edit, 1 delete per edit or removal |
+| D1 | Page metadata, passkeys, sessions, CLI tokens | 1 row read per page view, a few per list or sign-in check |
 
 A single page can be up to 20 MiB (KV values are capped at 25 MiB). See [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) for the current limits.
 
@@ -114,12 +133,13 @@ A single page can be up to 20 MiB (KV values are capped at 25 MiB). See [Workers
 ```
 src/index.ts          Request router
 src/routes/           Page API, sign-in API, page serving
-src/lib/              Auth, schema, shared helpers
+src/lib/              Auth, page storage and access, schema, shared helpers
 src/lib/api.ts        API types shared by the Worker, admin UI and CLI
 client/app.ts         Admin UI
 client/i18n.ts        Chinese translations for the admin UI
 public/               HTML, styles and the bundled admin UI
 bin/pages.ts          Zero-dependency CLI
+test/                 Tests for the Worker and the CLI
 wrangler.jsonc        Worker, KV and D1 bindings
 ```
 

@@ -15,7 +15,8 @@
     "dev": "wrangler dev --port 8788",
     "deploy": "wrangler deploy",
     "deploy:prod": "wrangler deploy -c wrangler.prod.jsonc",
-    "typecheck": "tsc -p . && tsc -p client && tsc -p bin"
+    "typecheck": "tsc -p . && tsc -p client && tsc -p bin && tsc -p test",
+    "test": "node --test test/*.test.ts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250401.0",

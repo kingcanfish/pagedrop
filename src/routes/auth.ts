@@ -19,6 +19,7 @@ import {
   sha256Hex,
   toBase64Url,
 } from '../lib/auth';
+import { VISIBILITIES } from '../lib/pages';
 import type {
   AuthStatus,
   CredentialInfo,
@@ -118,6 +119,7 @@ export async function handleStatus({ request, env, ctx }: Ctx): Promise<Response
     method: auth?.method ?? null,
     passkeys,
     adminTokenConfigured: adminTokenConfigured(env),
+    visibilities: VISIBILITIES,
   });
 }
 

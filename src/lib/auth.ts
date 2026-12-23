@@ -37,7 +37,7 @@ export async function sha256Hex(value: string): Promise<string> {
 }
 
 /** Compares digests rather than the raw strings, so timing reveals nothing about either. */
-async function constantTimeEqual(a: string, b: string): Promise<boolean> {
+export async function constantTimeEqual(a: string, b: string): Promise<boolean> {
   const [hashA, hashB] = await Promise.all([sha256Hex(a), sha256Hex(b)]);
   let diff = 0;
   for (let i = 0; i < hashA.length; i++) {
@@ -179,6 +179,22 @@ export async function authenticate(
   return { method: 'session' };
 }
 
+/**
+ * Whether a reader is signed in. A visitor is fine, but a wrong or revoked token is
+ * an error: treating it as a visitor would make non-public pages look deleted.
+ */
+export async function identifyReader(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext
+): Promise<boolean | Response> {
+  if (await authenticate(request, env, ctx)) return true;
+  return extractBearer(request) ? unauthorized() : false;
+}
+
+const unauthorized = () =>
+  errorJson('Not signed in, or the credential is invalid', 401, 'UNAUTHORIZED');
+
 export async function requireAdmin(
   request: Request,
   env: Env,
@@ -186,9 +202,7 @@ export async function requireAdmin(
   options: { allowApiToken?: boolean } = {}
 ): Promise<AuthResult | Response> {
   const auth = await authenticate(request, env, ctx);
-  if (!auth) {
-    return errorJson('Not signed in, or the credential is invalid', 401, 'UNAUTHORIZED');
-  }
+  if (!auth) return unauthorized();
   if (auth.method === 'api_token' && options.allowApiToken === false) {
     return errorJson('This action needs a browser sign-in; CLI tokens cannot do it', 403, 'FORBIDDEN');
   }

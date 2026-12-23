@@ -37,13 +37,40 @@ function escapeHtml(str: string): string {
 }
 
 export function notFoundHtml(id: string): Response {
-  const safeId = escapeHtml(id);
+  return messagePage(
+    404,
+    'Page not found',
+    `<p>No page at <code>/${escapeHtml(id)}</code></p>
+    <p class="muted">It may have been deleted, or it is not public. If you own this site, sign in to open it. If someone shared it with you, ask for a new link.</p>
+    <a href="/?open=${encodeURIComponent(id)}">Sign in</a>
+    <a class="secondary" href="/">All pages</a>`
+  );
+}
+
+/** Shown when a page can't be checked or read, so nothing about it is known or revealed. */
+export function unavailableHtml(): Response {
+  return messagePage(
+    503,
+    'Temporarily unavailable',
+    `<p>This page can't be opened right now</p>
+    <p class="muted">Try again in a minute.</p>`,
+    { 'Retry-After': '60' }
+  );
+}
+
+/** A small standalone page. The body is HTML: escape anything that comes from a request. */
+function messagePage(
+  status: number,
+  title: string,
+  body: string,
+  extraHeaders: Record<string, string> = {}
+): Response {
   const html = `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>404 - Page not found</title>
+  <title>${status} - ${title}</title>
   <style>
     :root { color-scheme: light dark; }
     * { box-sizing: border-box; }
@@ -95,21 +122,22 @@ export function notFoundHtml(id: string): Response {
       font-size: 14px;
     }
     a:hover { background: #1d4ed8; }
+    a.secondary { background: none; color: inherit; }
+    a.secondary:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
   <main class="card">
-    <h1>404</h1>
-    <p>No page at <code>/${safeId}</code></p>
-    <p class="muted">It may not have been published yet, or it was deleted.</p>
-    <a href="/">Back to all pages</a>
+    <h1>${status}</h1>
+    ${body}
   </main>
 </body>
 </html>`;
 
   return new Response(html, {
-    status: 404,
+    status,
     headers: {
+      ...extraHeaders,
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
     },

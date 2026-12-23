@@ -6,10 +6,12 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import type {
   ApiErrorBody,
+  AuthStatus,
   PageListResponse,
   PageResponse,
   PageWriteRequest,
   PageWriteResponse,
+  Visibility,
 } from '../src/lib/api.ts';
 
 // Node runs this file directly by stripping the types (22.18 or later), so it
@@ -29,7 +31,7 @@ function printHelp(): void {
 
 Usage:
   pages upload <file|-> [options]   Publish an HTML file ("-" reads from stdin)
-  pages list [--q <kw>] [--json]    List all pages
+  pages list [--q <kw>] [--json]    List pages (without a token, public ones only)
   pages pull <id> [-o <file>]       Download a page's HTML source
   pages delete <id>                 Delete a page
   pages config [options]            Show or save the site URL and token
@@ -38,6 +40,8 @@ upload options:
   --id <id>          Page ID, used as its path (default: a generated UUID)
   --title <title>    Page title (default: the HTML <title>)
   --desc <text>      Note shown in the page list
+  --visibility <v>   Who can open it: public, link (share link only) or private
+                     (signed-in only). Default: public, or unchanged with -f
   -f, --force        Replace the page if the ID already exists
   -o, --open         Open the page in a browser afterwards
 
@@ -120,6 +124,32 @@ function parseArgs(argv: string[]): { positionals: string[]; flags: Flags } {
   return { positionals, flags };
 }
 
+// Everything each command understands. Anything else is an error: silently ignoring
+// a mistyped option could publish a page to everyone.
+const COMMANDS: Record<string, { args: number; flags: string[] }> = {
+  config: { args: 0, flags: [] },
+  upload: { args: 1, flags: ['id', 'title', 'desc', 'visibility', 'force', 'open'] },
+  list: { args: 0, flags: ['q', 'json'] },
+  pull: { args: 1, flags: ['output'] },
+  delete: { args: 1, flags: [] },
+};
+const GLOBAL_FLAGS = ['url', 'token', 'help'];
+const ALIASES: Record<string, string> = { push: 'upload', ls: 'list', get: 'pull', rm: 'delete' };
+
+function checkUsage(cmd: string, positionals: string[], flags: Flags): void {
+  const { args, flags: known } = COMMANDS[cmd];
+  const unknown = Object.keys(flags).find((name) => ![...known, ...GLOBAL_FLAGS].includes(name));
+  if (unknown !== undefined) {
+    console.error(`Error: "pages ${cmd}" has no option ${unknown.length === 1 ? '-' : '--'}${unknown}. See: pages --help`);
+    process.exit(1);
+  }
+  const extra = positionals[args + 1];
+  if (extra !== undefined) {
+    console.error(`Error: unexpected argument "${extra}" for "pages ${cmd}". See: pages --help`);
+    process.exit(1);
+  }
+}
+
 function resolveEnv(flags: Flags): { baseUrl: string; token: string } {
   const cfg = loadConfig();
   const baseUrl = String(flags.url || process.env.PAGES_URL || cfg.url || '').replace(/\/+$/, '');
@@ -129,6 +159,17 @@ function resolveEnv(flags: Flags): { baseUrl: string; token: string } {
   }
   const token = String(flags.token || process.env.PAGES_TOKEN || cfg.token || '');
   return { baseUrl, token };
+}
+
+const VISIBILITY_LABELS: Record<Visibility, string> = {
+  public: 'everyone',
+  link: 'people with the link',
+  private: 'signed-in only',
+};
+
+/** Reading works without a token, but then covers public pages only. */
+function readHeaders(token: string): Record<string, string> {
+  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 function maskToken(token: string): string {
@@ -192,6 +233,15 @@ async function cmdConfig(flags: Flags): Promise<void> {
   console.log(`Token: ${maskToken(cfg.token || '')}`);
 }
 
+/** An older server ignores visibility and would publish the page to everyone, so ask before sending it. */
+async function requireVisibilitySupport(baseUrl: string): Promise<void> {
+  const res = await fetch(`${baseUrl}/api/auth/status`);
+  const status = await readResponse<AuthStatus>(res, "Couldn't check the site's version");
+  if (status.visibilities) return;
+  console.error('Error: this site runs an older version that ignores --visibility. Nothing was published. Deploy the current version, then try again.');
+  process.exit(1);
+}
+
 async function cmdUpload(positionals: string[], flags: Flags): Promise<void> {
   const target = positionals[1];
   if (!target) {
@@ -223,10 +273,14 @@ async function cmdUpload(positionals: string[], flags: Flags): Promise<void> {
     id: typeof flags.id === 'string' ? flags.id : undefined,
     title: typeof flags.title === 'string' ? flags.title : undefined,
     description: typeof flags.desc === 'string' ? flags.desc : undefined,
+    // The server rejects anything it doesn't know, including a flag with no value.
+    visibility: flags.visibility === undefined ? undefined : (String(flags.visibility) as Visibility),
     overwrite: Boolean(flags.force),
     filename,
     html,
   };
+
+  if (payload.visibility !== undefined) await requireVisibilitySupport(baseUrl);
 
   const res = await fetch(`${baseUrl}/api/pages`, {
     method: 'POST',
@@ -245,6 +299,7 @@ async function cmdUpload(positionals: string[], flags: Flags): Promise<void> {
   console.log(`  Title: ${page.title}`);
   console.log(`  ID:    ${page.id}`);
   console.log(`  Size:  ${formatBytes(page.size)}`);
+  if (page.visibility) console.log(`  Open to: ${VISIBILITY_LABELS[page.visibility]}`);
   console.log(`  URL:   ${url}`);
 
   if (flags.open) {
@@ -253,13 +308,13 @@ async function cmdUpload(positionals: string[], flags: Flags): Promise<void> {
 }
 
 async function cmdList(flags: Flags): Promise<void> {
-  const { baseUrl } = resolveEnv(flags);
+  const { baseUrl, token } = resolveEnv(flags);
   const url = new URL(`${baseUrl}/api/pages`);
   if (typeof flags.q === 'string' && flags.q.trim()) {
     url.searchParams.set('q', flags.q.trim());
   }
 
-  const res = await fetch(url);
+  const res = await fetch(url, { headers: readHeaders(token) });
   const data = await readResponse<PageListResponse>(res, "Couldn't list pages");
 
   if (flags.json) {
@@ -277,7 +332,8 @@ async function cmdList(flags: Flags): Promise<void> {
   for (const p of pages) {
     const time = new Date(p.updated_at).toLocaleString();
     console.log(`• ${p.title}`);
-    console.log(`  ${baseUrl}/${p.id}  (${formatBytes(p.size)} · ${time})`);
+    const access = p.visibility && p.visibility !== 'public' ? ` · ${VISIBILITY_LABELS[p.visibility]}` : '';
+    console.log(`  ${p.url || `${baseUrl}/${p.id}`}  (${formatBytes(p.size)} · ${time}${access})`);
     if (p.description) {
       console.log(`  ${p.description}`);
     }
@@ -291,8 +347,8 @@ async function cmdPull(positionals: string[], flags: Flags): Promise<void> {
     process.exit(1);
   }
 
-  const { baseUrl } = resolveEnv(flags);
-  const res = await fetch(`${baseUrl}/api/pages/${encodeURIComponent(id)}`);
+  const { baseUrl, token } = resolveEnv(flags);
+  const res = await fetch(`${baseUrl}/api/pages/${encodeURIComponent(id)}`, { headers: readHeaders(token) });
   const data = await readResponse<PageResponse>(res, 'Download failed');
 
   const outFile = typeof flags.output === 'string' ? flags.output : undefined;
@@ -329,31 +385,28 @@ async function cmdDelete(positionals: string[], flags: Flags): Promise<void> {
 
 async function main(): Promise<void> {
   const { positionals, flags } = parseArgs(process.argv.slice(2));
-  const cmd = positionals[0];
+  const cmd = ALIASES[positionals[0]] ?? positionals[0];
 
   if (!cmd || cmd === 'help' || flags.help) {
     printHelp();
     return;
   }
+  if (Object.hasOwn(COMMANDS, cmd)) checkUsage(cmd, positionals, flags);
 
   switch (cmd) {
     case 'config':
       await cmdConfig(flags);
       break;
     case 'upload':
-    case 'push':
       await cmdUpload(positionals, flags);
       break;
     case 'list':
-    case 'ls':
       await cmdList(flags);
       break;
     case 'pull':
-    case 'get':
       await cmdPull(positionals, flags);
       break;
     case 'delete':
-    case 'rm':
       await cmdDelete(positionals, flags);
       break;
     default:
