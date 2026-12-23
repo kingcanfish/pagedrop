@@ -91,6 +91,7 @@ interface Elements {
   tokenRevealCopy: HTMLButtonElement;
   tokenSubmit: HTMLButtonElement;
   visibilityField: HTMLFieldSetElement;
+  visibilityFilter: HTMLElement;
   visibilityHint: HTMLElement;
   workspace: HTMLElement;
 }
@@ -99,11 +100,13 @@ const $ = <K extends keyof Elements>(id: K) => document.getElementById(id) as El
 
 type Sort = 'updated_desc' | 'created_desc' | 'title_asc' | 'size_desc';
 type EditorTab = 'file' | 'code';
+type Filter = Visibility | 'all';
 
 interface State {
   pages: PageWithUrl[];
   loaded: boolean;
   search: string;
+  filter: Filter;
   sort: Sort;
   selectedId: string | null;
   auth: AuthStatus;
@@ -123,6 +126,7 @@ const state: State = {
   pages: [],
   loaded: false,
   search: '',
+  filter: 'all',
   sort: 'updated_desc',
   selectedId: null,
   auth: { authenticated: false, method: null, passkeys: 0, adminTokenConfigured: true },
@@ -338,11 +342,11 @@ function visibilityToSave(): Visibility | undefined {
 
 function visiblePages(): PageWithUrl[] {
   const q = state.search.trim().toLowerCase();
-  const list = q
-    ? state.pages.filter((p) =>
-        [p.title, p.id, p.description || ''].some((v) => v.toLowerCase().includes(q))
-      )
-    : [...state.pages];
+  const list = state.pages.filter(
+    (p) =>
+      (state.filter === 'all' || p.visibility === state.filter) &&
+      [p.title, p.id, p.description || ''].some((v) => v.toLowerCase().includes(q))
+  );
 
   const by: Record<Sort, (a: PageWithUrl, b: PageWithUrl) => number> = {
     updated_desc: (a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at),
@@ -407,15 +411,41 @@ function confirmButton(label: string, confirmLabel: string, action: () => void):
   return button;
 }
 
+/** Mark one button of a group as the current choice. */
+function pressOne(buttons: Iterable<HTMLElement>, isPressed: (button: HTMLElement) => boolean): void {
+  for (const button of buttons) button.setAttribute('aria-pressed', String(isPressed(button)));
+}
+
+function setFilter(filter: Filter): void {
+  state.filter = filter;
+  pressOne($('visibilityFilter').querySelectorAll('button'), (b) => b.dataset.filter === filter);
+}
+
+/** Why nothing is listed although the site has pages. */
+function noMatchText(): string {
+  const query = state.search.trim();
+  if (state.filter === 'all') {
+    return t('No title, path or note contains “{query}”. Try another search.', { query });
+  }
+  const setting = t(VISIBILITY[state.filter].label);
+  return query
+    ? t('No page matching “{query}” has this setting: {setting}.', { query, setting })
+    : t('None of your pages has this setting: {setting}.', { setting });
+}
+
 function renderIndex(): void {
+  // Visitors only ever see public pages, so there is nothing for them to filter.
+  $('visibilityFilter').classList.toggle('hidden', !state.auth.authenticated);
+  if (!state.auth.authenticated) setFilter('all');
+
   const list = $('pageIndex');
   const items = visiblePages();
   list.replaceChildren();
 
-  const searching = Boolean(state.search.trim());
+  const narrowed = Boolean(state.search.trim()) || state.filter !== 'all';
   $('siteCount').textContent = !state.loaded
     ? ''
-    : searching
+    : narrowed
       ? t('{found} of {total}', { found: items.length, total: countLabel(state.pages.length) })
       : countLabel(state.pages.length);
 
@@ -423,11 +453,9 @@ function renderIndex(): void {
   $('notice').classList.toggle('hidden', !state.loaded || items.length > 0);
 
   if (state.loaded && items.length === 0) {
-    if (searching) {
+    if (narrowed && state.pages.length > 0) {
       $('noticeTitle').textContent = t('No matching pages');
-      $('noticeText').textContent = t('No title, path or note contains “{query}”. Try another search.', {
-        query: state.search.trim(),
-      });
+      $('noticeText').textContent = noMatchText();
       $('noticeActions').classList.add('hidden');
     } else {
       $('noticeTitle').textContent = t('No pages yet');
@@ -460,9 +488,12 @@ function renderIndex(): void {
             text: page.title || page.id,
             onfocus: () => selectPage(page.id),
           }),
-          page.visibility === 'public'
-            ? null
-            : el('span', { class: 'row-badge', text: t(VISIBILITY[page.visibility].label) }),
+          el('span', {
+            class: 'row-badge',
+            'data-visibility': page.visibility,
+            title: t(VISIBILITY[page.visibility].hint),
+            text: t(VISIBILITY[page.visibility].label),
+          }),
         ]),
         el('span', { class: 'row-path', text: `/${page.id}`, title: `/${page.id}` }),
         el('span', { class: 'row-size', text: formatBytes(page.size) }),
@@ -547,13 +578,11 @@ function renderPreview(page: PageWithUrl | null): void {
   $('previewActions').replaceChildren(...pageActions(page));
 
   const meta: { term: string; value: string; wide?: boolean }[] = [
+    { term: t('Who can open it'), value: t(VISIBILITY[page.visibility].label) },
     { term: t('Size'), value: formatBytes(page.size) },
     { term: t('Updated'), value: formatExact(page.updated_at) },
     { term: t('Created'), value: formatExact(page.created_at) },
   ];
-  if (page.visibility !== 'public') {
-    meta.unshift({ term: t('Who can open it'), value: t(VISIBILITY[page.visibility].label) });
-  }
   if (page.description) meta.unshift({ term: t('Note'), value: page.description, wide: true });
   $('previewMeta').replaceChildren(
     ...meta.map(({ term, value, wide }) =>
@@ -1064,6 +1093,7 @@ async function submitEditor(event: SubmitEvent): Promise<void> {
     $('editorDialog').close();
     state.search = '';
     $('searchInput').value = '';
+    if (state.filter !== data.page.visibility) setFilter('all'); // keep the saved page in sight
     state.selectedId = data.page.id;
     await loadPages({ quiet: true });
     $('pageIndex').querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
@@ -1116,12 +1146,17 @@ function bindEvents(): void {
     renderIndex();
   });
 
-  for (const option of document.querySelectorAll<HTMLElement>('.sort-option')) {
+  const sortOptions = document.querySelectorAll<HTMLElement>('[data-sort]');
+  for (const option of sortOptions) {
     option.addEventListener('click', () => {
       state.sort = option.dataset.sort as Sort;
-      for (const other of document.querySelectorAll<HTMLElement>('.sort-option')) {
-        other.setAttribute('aria-pressed', String(other === option));
-      }
+      pressOne(sortOptions, (other) => other === option);
+      renderIndex();
+    });
+  }
+  for (const option of $('visibilityFilter').querySelectorAll('button')) {
+    option.addEventListener('click', () => {
+      setFilter(option.dataset.filter as Filter);
       renderIndex();
     });
   }

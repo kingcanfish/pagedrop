@@ -53,6 +53,12 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
         <input id="searchInput" type="search" placeholder="Search by title, path or note" autocomplete="off" />
       </label>
+      <div class="sort hidden" id="visibilityFilter" role="group" aria-label="Filter by who can open it">
+        <button type="button" class="sort-option" data-filter="all" aria-pressed="true">All</button>
+        <button type="button" class="sort-option" data-filter="public" aria-pressed="false">Everyone</button>
+        <button type="button" class="sort-option" data-filter="link" aria-pressed="false">People with the link</button>
+        <button type="button" class="sort-option" data-filter="private" aria-pressed="false">Signed-in only</button>
+      </div>
       <div class="sort" role="group" aria-label="Sort by">
         <button type="button" class="sort-option" data-sort="updated_desc" aria-pressed="true">Recently updated</button>
         <button type="button" class="sort-option" data-sort="created_desc" aria-pressed="false">Newest</button>
